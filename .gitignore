@@ -1,0 +1,7 @@
+/target
+**/*.rs.bk
+server/exfil-server
+*.wasm
+node_modules
+.env
+*.log
