@@ -1,0 +1,36 @@
+# Exfil Wire Protocol
+
+`PROTOCOL_VERSION = 1`. All multi-byte integers are **little-endian**.
+Every message is a single WebSocket binary frame: `[type:u8][payload...]`.
+
+## Message types
+
+| Value | Name        | Direction        |
+|-------|-------------|------------------|
+| 0x01  | Hello       | client -> server |
+| 0x02  | Welcome     | server -> client |
+| 0x10  | Input       | client -> server |
+| 0x20  | Snapshot    | server -> client |
+
+## Hello (0x01)
+
+`[type:u8=0x01][protocol_version:u8]`
+
+## Welcome (0x02)
+
+`[type:u8=0x02][slot:u8][tick:u32]` — the slot assigned to this client and
+the server's current tick.
+
+## Input (0x10)
+
+`[type:u8=0x10][seq:u32][move_x:i8][move_y:i8]` — `move_x`/`move_y` each in
+`{-1,0,+1}`.
+
+## Snapshot (0x20)
+
+`[type:u8=0x20][tick:u32][ack_seq:u32][player_count:u8]` followed by
+`player_count` player records, each:
+`[slot:u8][pos_x:i32][pos_y:i32][health:i32]`.
+
+`ack_seq` is the highest Input `seq` the server has consumed from this client.
+Phase 3 sends full snapshots; delta compression arrives in Plan 2.
