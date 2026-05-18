@@ -2,3 +2,4 @@
 //! See `protocol/SIMULATION.md` for the determinism contract.
 
 pub mod fixed;
+pub mod rng;
