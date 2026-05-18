@@ -10,6 +10,7 @@ const DIAG: Fixed = Fixed(46341); // ~0.70711
 
 /// Advance the world by exactly one 64Hz tick.
 pub fn step(world: &mut WorldState, inputs: &[PlayerInput; MAX_PLAYERS]) {
+    #[allow(clippy::needless_range_loop)] // ascending slot order is required by the sim contract
     for slot in 0..MAX_PLAYERS {
         if !world.players[slot].occupied {
             continue;

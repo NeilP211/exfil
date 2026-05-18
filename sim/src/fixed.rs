@@ -14,15 +14,19 @@ impl Fixed {
     pub const fn to_int(self) -> i32 {
         self.0 >> FRAC_BITS
     }
+    #[allow(clippy::should_implement_trait)]
     pub fn add(self, o: Fixed) -> Fixed {
         Fixed(self.0.wrapping_add(o.0))
     }
+    #[allow(clippy::should_implement_trait)]
     pub fn sub(self, o: Fixed) -> Fixed {
         Fixed(self.0.wrapping_sub(o.0))
     }
+    #[allow(clippy::should_implement_trait)]
     pub fn mul(self, o: Fixed) -> Fixed {
         Fixed(((self.0 as i64 * o.0 as i64) >> FRAC_BITS) as i32)
     }
+    #[allow(clippy::should_implement_trait)]
     pub fn div(self, o: Fixed) -> Fixed {
         Fixed((((self.0 as i64) << FRAC_BITS) / o.0 as i64) as i32)
     }
