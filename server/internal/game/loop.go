@@ -22,6 +22,12 @@ func NewLoop() *Loop {
 // AddPlayer spawns a player into the given slot.
 func (l *Loop) AddPlayer(slot int) { l.world.Spawn(slot) }
 
+// RemovePlayer despawns the player in the given slot and clears its input.
+func (l *Loop) RemovePlayer(slot int) {
+	l.world.Players[slot] = sim.PlayerState{}
+	l.queues[slot] = NewInputQueue()
+}
+
 // SubmitInput queues an input from a client for a slot.
 func (l *Loop) SubmitInput(slot int, seq uint32, in sim.PlayerInput) {
 	l.queues[slot].Push(seq, in)
