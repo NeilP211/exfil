@@ -25,7 +25,14 @@ func RayHitsCircle(ox, oy, dx, dy, cx, cy, r, maxRange fixedp.Fixed) bool {
 		return false
 	}
 
+	// Squared distance from the circle centre to the closest point on the ray.
+	// Fixed-point rounding can make t*t marginally exceed oc2 when the ray
+	// passes through the centre; clamp at zero so that reads as a clean hit.
 	oc2 := ocx.Mul(ocx).Add(ocy.Mul(ocy))
-	dist2 := oc2.Sub(t.Mul(t))
+	tSq := t.Mul(t)
+	if tSq >= oc2 {
+		return true
+	}
+	dist2 := oc2.Sub(tSq)
 	return dist2 <= r.Mul(r)
 }

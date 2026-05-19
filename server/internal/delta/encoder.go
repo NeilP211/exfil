@@ -7,6 +7,11 @@ import (
 
 const emptyBaseline uint32 = 0xFFFFFFFF
 
+// maxSentWindow bounds how many recently-sent worlds are retained as candidate
+// baselines. It caps Encoder memory even if a client never acks — a slow or
+// misbehaving connection must not be able to grow the map without bound.
+const maxSentWindow uint32 = 256
+
 // Encoder produces delta snapshots for one connection. It remembers the worlds
 // it has sent so that, once the client acks a tick, that world becomes the
 // delta baseline.
@@ -30,6 +35,16 @@ func (e *Encoder) Encode(world *sim.WorldState, ackSeq uint32) protocol.DeltaSna
 	d := Diff(&e.baseline, world, e.baselineTick)
 	d.AckSeq = ackSeq
 	e.sent[world.Tick] = *world
+	// Bound memory: drop worlds too old to plausibly become a baseline,
+	// regardless of whether the client has been acking.
+	if world.Tick > maxSentWindow {
+		cutoff := world.Tick - maxSentWindow
+		for tk := range e.sent {
+			if tk <= cutoff {
+				delete(e.sent, tk)
+			}
+		}
+	}
 	return d
 }
 

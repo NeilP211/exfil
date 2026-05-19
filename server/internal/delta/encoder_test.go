@@ -7,6 +7,21 @@ import (
 	"github.com/NeilP211/exfil/server/internal/sim"
 )
 
+func TestEncoderBoundsUnackedMemory(t *testing.T) {
+	// A client that never acks must not grow the encoder's memory without
+	// bound: the retained-worlds map stays capped at maxSentWindow.
+	e := NewEncoder()
+	for tk := uint32(1); tk <= maxSentWindow*4; tk++ {
+		w := sim.NewWorld()
+		w.Spawn(0)
+		w.Tick = tk
+		e.Encode(&w, 0) // never call Ack
+	}
+	if uint32(len(e.sent)) > maxSentWindow {
+		t.Fatalf("sent map grew to %d, exceeding cap %d", len(e.sent), maxSentWindow)
+	}
+}
+
 func TestEncoderFirstSnapshotUsesEmptyBaseline(t *testing.T) {
 	e := NewEncoder()
 	w := sim.NewWorld()
