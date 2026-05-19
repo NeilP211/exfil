@@ -1,12 +1,17 @@
 package game
 
-import "github.com/NeilP211/exfil/server/internal/sim"
+import (
+	"sync"
+
+	"github.com/NeilP211/exfil/server/internal/sim"
+)
 
 // TickHz is the fixed authoritative tick rate.
 const TickHz = 64
 
 // Loop is the authoritative game loop: one world, one input queue per slot.
 type Loop struct {
+	mu     sync.Mutex
 	world  sim.WorldState
 	queues [sim.MaxPlayers]*InputQueue
 }
@@ -20,21 +25,31 @@ func NewLoop() *Loop {
 }
 
 // AddPlayer spawns a player into the given slot.
-func (l *Loop) AddPlayer(slot int) { l.world.Spawn(slot) }
+func (l *Loop) AddPlayer(slot int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.world.Spawn(slot)
+}
 
 // RemovePlayer despawns the player in the given slot and clears its input.
 func (l *Loop) RemovePlayer(slot int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	l.world.Players[slot] = sim.PlayerState{}
 	l.queues[slot] = NewInputQueue()
 }
 
 // SubmitInput queues an input from a client for a slot.
 func (l *Loop) SubmitInput(slot int, seq uint32, in sim.PlayerInput) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	l.queues[slot].Push(seq, in)
 }
 
 // Tick drains the input queues and advances the world by one tick.
 func (l *Loop) Tick() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	var inputs [sim.MaxPlayers]sim.PlayerInput
 	for slot := 0; slot < sim.MaxPlayers; slot++ {
 		if l.world.Players[slot].Occupied {
@@ -45,7 +60,23 @@ func (l *Loop) Tick() {
 }
 
 // World returns a copy of the current authoritative world.
-func (l *Loop) World() sim.WorldState { return l.world }
+func (l *Loop) World() sim.WorldState {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.world
+}
 
 // AckSeq returns the latest input sequence consumed for a slot.
-func (l *Loop) AckSeq(slot int) uint32 { return l.queues[slot].LatestSeq() }
+func (l *Loop) AckSeq(slot int) uint32 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.queues[slot].LatestSeq()
+}
+
+// Snapshot atomically returns a copy of the world and the latest input
+// sequence consumed for the given slot.
+func (l *Loop) Snapshot(slot int) (sim.WorldState, uint32) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.world, l.queues[slot].LatestSeq()
+}

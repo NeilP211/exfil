@@ -59,10 +59,10 @@ func (h *Hub) SubmitInput(c *Client, in protocol.Input) {
 
 // SnapshotFor builds a full snapshot for a client from the current world.
 func (h *Hub) SnapshotFor(c *Client) protocol.Snapshot {
-	w := h.loop.World()
+	w, ackSeq := h.loop.Snapshot(c.Slot)
 	snap := protocol.Snapshot{
 		Tick:   w.Tick,
-		AckSeq: h.loop.AckSeq(c.Slot),
+		AckSeq: ackSeq,
 	}
 	for slot := 0; slot < sim.MaxPlayers; slot++ {
 		p := w.Players[slot]
