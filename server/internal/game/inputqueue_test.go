@@ -30,3 +30,12 @@ func TestQueueDropsStaleSequenceNumbers(t *testing.T) {
 		t.Fatal("stale input was not dropped")
 	}
 }
+
+func TestQueueAcceptsSequenceWrapAround(t *testing.T) {
+	q := NewInputQueue()
+	q.Push(0xFFFFFFFF, sim.PlayerInput{MoveX: 1})
+	q.Push(0, sim.PlayerInput{MoveX: -1}) // wraps forward — must be accepted
+	if q.TakeForTick().MoveX != -1 {
+		t.Fatal("input after sequence wrap-around was wrongly dropped")
+	}
+}

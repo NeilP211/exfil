@@ -15,7 +15,9 @@ func NewInputQueue() *InputQueue { return &InputQueue{} }
 
 // Push records an input if its sequence number is newer than the last seen.
 func (q *InputQueue) Push(seq uint32, in sim.PlayerInput) {
-	if q.haveSeq && seq <= q.latestSeq {
+	// Treat the uint32 gap as signed: a non-positive distance means `seq`
+	// is not newer than the last seen sequence (handles wrap-around).
+	if q.haveSeq && int32(seq-q.latestSeq) <= 0 {
 		return
 	}
 	q.latest = in
