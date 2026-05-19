@@ -84,6 +84,7 @@ func serve(ctx context.Context, conn *websocket.Conn, h *hub.Hub) {
 		case <-ticker.C:
 			snap := protocol.EncodeSnapshot(h.SnapshotFor(client))
 			if err := conn.Write(ctx, websocket.MessageBinary, snap); err != nil {
+				conn.Close(websocket.StatusInternalError, "write failed")
 				return
 			}
 		}
