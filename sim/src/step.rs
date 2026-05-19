@@ -29,8 +29,14 @@ pub fn step(world: &mut WorldState, inputs: &[PlayerInput; MAX_PLAYERS]) {
         let dx = axis(inp.move_x);
         let dy = axis(inp.move_y);
         let p = &mut world.players[slot];
-        p.pos_x = p.pos_x.add(dx).clamp_to(ARENA_ZERO, ARENA);
-        p.pos_y = p.pos_y.add(dy).clamp_to(ARENA_ZERO, ARENA);
+        let cand_x = p.pos_x.add(dx).clamp_to(ARENA_ZERO, ARENA);
+        if !crate::map::point_in_wall(cand_x, p.pos_y) {
+            p.pos_x = cand_x;
+        }
+        let cand_y = p.pos_y.add(dy).clamp_to(ARENA_ZERO, ARENA);
+        if !crate::map::point_in_wall(p.pos_x, cand_y) {
+            p.pos_y = cand_y;
+        }
     }
     world.tick = world.tick.wrapping_add(1);
 }
@@ -83,5 +89,37 @@ mod tests {
             step(&mut w, &inputs);
         }
         assert!(w.players[0].pos_x <= Fixed::from_int(100));
+    }
+
+    #[test]
+    fn player_cannot_walk_into_a_wall() {
+        let mut w = WorldState::new();
+        w.spawn(0);
+        // Put the player just left of wall 1 [20,20,25,60] and push right.
+        w.players[0].pos_x = Fixed::from_int(19);
+        w.players[0].pos_y = Fixed::from_int(40);
+        let mut inputs = idle();
+        inputs[0].move_x = 1;
+        for _ in 0..600 {
+            step(&mut w, &inputs);
+        }
+        // The player is stopped before entering the wall.
+        assert!(w.players[0].pos_x < Fixed::from_int(20));
+    }
+
+    #[test]
+    fn player_slides_along_a_wall() {
+        let mut w = WorldState::new();
+        w.spawn(0);
+        // Against wall 1's left face, moving up-right: x blocked, y free.
+        w.players[0].pos_x = Fixed::from_int(19);
+        w.players[0].pos_y = Fixed::from_int(25);
+        let mut inputs = idle();
+        inputs[0].move_x = 1;
+        inputs[0].move_y = 1;
+        let start_y = w.players[0].pos_y;
+        step(&mut w, &inputs);
+        assert!(w.players[0].pos_y > start_y); // slid along y
+        assert!(w.players[0].pos_x < Fixed::from_int(20)); // x still blocked
     }
 }
