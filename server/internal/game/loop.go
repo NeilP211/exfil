@@ -85,6 +85,13 @@ func (l *Loop) SetPosForTest(slot int, x, y int32) {
 	l.world.Players[slot].PosY = fixedp.FromInt(y)
 }
 
+// SetHealthForTest sets a player's health. Test support only.
+func (l *Loop) SetHealthForTest(slot int, health int32) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.world.Players[slot].Health = health
+}
+
 // Snapshot atomically returns a copy of the world and the latest input
 // sequence consumed for the given slot.
 func (l *Loop) Snapshot(slot int) (sim.WorldState, uint32) {

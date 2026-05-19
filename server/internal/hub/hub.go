@@ -26,6 +26,7 @@ type Hub struct {
 	slots       *Slots
 	field       *loot.LootField
 	inventories [sim.MaxPlayers]*loot.Inventory
+	outcomes    [sim.MaxPlayers]Outcome
 }
 
 func NewHub(loop *game.Loop) *Hub {
