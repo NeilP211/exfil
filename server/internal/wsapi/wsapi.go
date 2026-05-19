@@ -24,7 +24,13 @@ const snapshotInterval = time.Second / 20
 // NewHandler returns an http.Handler that serves the game over WebSocket.
 func NewHandler(h *hub.Hub) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		conn, err := websocket.Accept(w, r, nil)
+		// Accept connections from any origin: the game client is served from
+		// a different origin than the server (e.g. Cloudflare Pages client,
+		// Fly.io server), and the server holds no cookie-based auth, so the
+		// same-origin handshake check would only block legitimate players.
+		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
+			OriginPatterns: []string{"*"},
+		})
 		if err != nil {
 			return
 		}
