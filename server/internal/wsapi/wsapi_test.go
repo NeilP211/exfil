@@ -51,13 +51,51 @@ func TestHandshakeAndSnapshotFlow(t *testing.T) {
 
 	_, msg, err = conn.Read(ctx)
 	if err != nil {
-		t.Fatalf("read snapshot: %v", err)
+		t.Fatalf("read delta snapshot: %v", err)
 	}
-	snap, err := protocol.DecodeSnapshot(msg)
+	d, err := protocol.DecodeDeltaSnapshot(msg)
 	if err != nil {
-		t.Fatalf("decode snapshot: %v", err)
+		t.Fatalf("decode delta snapshot: %v", err)
 	}
-	if len(snap.Players) != 1 || snap.Players[0].Slot != slot {
-		t.Fatalf("snapshot did not include our player: %+v", snap)
+	if d.BaselineTick != 0xFFFFFFFF {
+		t.Fatalf("first snapshot should use the empty baseline, got %d", d.BaselineTick)
+	}
+	found := false
+	for _, p := range d.Changed {
+		if p.Slot == slot {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("delta snapshot did not include our player: %+v", d)
+	}
+
+	// Ack the snapshot; a later delta must use it as the baseline.
+	if err := conn.Write(ctx, websocket.MessageBinary,
+		protocol.EncodeSnapshotAck(d.Tick)); err != nil {
+		t.Fatalf("write snapshot-ack: %v", err)
+	}
+	h.Loop().Tick()
+	// The server sends deltas on a fixed cadence independent of these reads,
+	// so read until the ack has taken effect and a delta baselined on the
+	// acked tick arrives. Before that, deltas still use the empty baseline.
+	sawBaseline := false
+	for !sawBaseline {
+		_, msg, err = conn.Read(ctx)
+		if err != nil {
+			t.Fatalf("read post-ack delta: %v", err)
+		}
+		d2, err := protocol.DecodeDeltaSnapshot(msg)
+		if err != nil {
+			t.Fatalf("decode post-ack delta: %v", err)
+		}
+		switch d2.BaselineTick {
+		case d.Tick:
+			sawBaseline = true
+		case 0xFFFFFFFF:
+			// ack not processed yet — keep reading
+		default:
+			t.Fatalf("unexpected baseline tick %d (want %d or empty)", d2.BaselineTick, d.Tick)
+		}
 	}
 }
