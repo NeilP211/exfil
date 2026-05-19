@@ -1,0 +1,5 @@
+# Cloudflare Pages config for the Exfil web client.
+# Deploy with: wrangler pages deploy dist   (run from web/, after `npm run build`).
+name = "exfil-web"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-05-19"
