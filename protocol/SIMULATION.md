@@ -4,7 +4,7 @@ This document fixes every detail the deterministic simulation depends on.
 The Rust (`sim` crate) and Go (`server`) implementations MUST both obey it.
 A change here is a breaking change and bumps `SIM_VERSION`.
 
-`SIM_VERSION = 1`
+`SIM_VERSION = 2`
 
 ## Fixed-point math
 
@@ -55,3 +55,30 @@ Iteration over players is always ascending slot order.
 `tick (u32)`, then for each slot `0..6`: `occupied (u8)`, `pos.x (i32)`,
 `pos.y (i32)`, `health (i32)`. FNV-1a offset basis `14695981039346656037`,
 prime `1099511628211`.
+
+## Map walls (SIM_VERSION 2)
+
+The arena contains a fixed set of axis-aligned wall rectangles. A player may
+not occupy a point strictly inside a wall. Walls, in whole units as
+`[min_x, min_y, max_x, max_y]`:
+
+1. `[20, 20, 25, 60]`  — left vertical cover
+2. `[75, 40, 80, 80]`  — right vertical cover
+3. `[35, 30, 65, 35]`  — upper horizontal cover
+4. `[40, 68, 60, 72]`  — lower horizontal cover
+
+The arena centre `(50, 50)` — the player spawn point — is clear of all walls.
+
+### Collision (replaces the clamp step of movement)
+
+After computing the movement delta for a tick, position is updated
+axis-separately so players slide along walls:
+
+1. `cand_x = clamp(pos.x + dx, 0, ARENA)`. If `(cand_x, pos.y)` is inside any
+   wall, discard it: `cand_x = pos.x`.
+2. `cand_y = clamp(pos.y + dy, 0, ARENA)`. If `(cand_x, cand_y)` is inside any
+   wall, discard it: `cand_y = pos.y`.
+3. `pos = (cand_x, cand_y)`.
+
+A point is "inside" a wall when `min_x <= x <= max_x` and
+`min_y <= y <= max_y` (closed interval, all in fixed-point).
