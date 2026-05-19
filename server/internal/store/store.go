@@ -89,3 +89,9 @@ func (s *Store) truncateForTest(ctx context.Context) error {
 		`TRUNCATE player_stash, match_result, match_history RESTART IDENTITY CASCADE`)
 	return err
 }
+
+// TruncateForTest empties the mutable tables so integration tests are
+// repeatable. Exported for use from other packages' tests.
+func (s *Store) TruncateForTest(ctx context.Context) error {
+	return s.truncateForTest(ctx)
+}
