@@ -1,0 +1,71 @@
+package game
+
+import (
+	"testing"
+
+	"github.com/NeilP211/exfil/server/internal/protocol"
+	"github.com/NeilP211/exfil/server/internal/sim"
+)
+
+func TestShotHitsLinedUpTarget(t *testing.T) {
+	loop := NewLoop()
+	loop.AddPlayer(0)
+	loop.AddPlayer(1)
+	loop.SetPosForTest(0, 10, 10)
+	loop.SetPosForTest(1, 20, 10)
+	loop.Tick()
+	viewTick := loop.World().Tick
+
+	hit, ok := loop.ResolveShot(0, protocol.Shoot{
+		ViewTick: viewTick, AimX: 65536, AimY: 0,
+	})
+	if !ok {
+		t.Fatal("a lined-up shot should register a hit")
+	}
+	if hit.Shooter != 0 || hit.Target != 1 {
+		t.Fatalf("wrong hit parties: %+v", hit)
+	}
+	if hit.TargetHealth != 100-hit.Damage {
+		t.Fatalf("damage not applied consistently: %+v", hit)
+	}
+}
+
+func TestShotMissesWhenAimIsOff(t *testing.T) {
+	loop := NewLoop()
+	loop.AddPlayer(0)
+	loop.AddPlayer(1)
+	loop.SetPosForTest(0, 10, 10)
+	loop.SetPosForTest(1, 20, 10)
+	loop.Tick()
+	_, ok := loop.ResolveShot(0, protocol.Shoot{
+		ViewTick: loop.World().Tick, AimX: 0, AimY: 65536,
+	})
+	if ok {
+		t.Fatal("a shot aimed away from every target should miss")
+	}
+}
+
+func TestLagCompensationUsesRewoundPositions(t *testing.T) {
+	loop := NewLoop()
+	loop.AddPlayer(0)
+	loop.AddPlayer(1)
+	loop.SetPosForTest(0, 10, 10)
+	loop.SetPosForTest(1, 20, 10)
+	loop.Tick()
+	pastTick := loop.World().Tick
+
+	for i := 0; i < 15; i++ {
+		loop.SubmitInput(1, uint32(i+1), sim.PlayerInput{MoveY: 1})
+		loop.Tick()
+	}
+	if _, ok := loop.ResolveShot(0, protocol.Shoot{
+		ViewTick: pastTick, AimX: 65536, AimY: 0,
+	}); !ok {
+		t.Fatal("lag compensation should hit the target at its rewound position")
+	}
+	if _, ok := loop.ResolveShot(0, protocol.Shoot{
+		ViewTick: loop.World().Tick, AimX: 65536, AimY: 0,
+	}); ok {
+		t.Fatal("against the current world the moved target should not be hit")
+	}
+}
