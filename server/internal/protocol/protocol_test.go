@@ -53,3 +53,34 @@ func TestMessageTypeOf(t *testing.T) {
 		t.Fatal("MessageTypeOf should report invalid for empty input")
 	}
 }
+
+func TestEncodeDecodeSnapshotAck(t *testing.T) {
+	b := EncodeSnapshotAck(777)
+	tick, err := DecodeSnapshotAck(b)
+	if err != nil || tick != 777 {
+		t.Fatalf("snapshot-ack round-trip: tick=%d err=%v", tick, err)
+	}
+}
+
+func TestEncodeDecodeDeltaSnapshot(t *testing.T) {
+	d := DeltaSnapshot{
+		Tick:         50,
+		AckSeq:       9,
+		BaselineTick: 40,
+		Changed:      []SnapPlayer{{Slot: 1, PosX: 10, PosY: 20, Health: 90}},
+		Removed:      []uint8{3, 5},
+	}
+	got, err := DecodeDeltaSnapshot(EncodeDeltaSnapshot(d))
+	if err != nil {
+		t.Fatalf("decode err: %v", err)
+	}
+	if got.Tick != 50 || got.AckSeq != 9 || got.BaselineTick != 40 {
+		t.Fatalf("header wrong: %+v", got)
+	}
+	if len(got.Changed) != 1 || got.Changed[0] != d.Changed[0] {
+		t.Fatalf("changed wrong: %+v", got.Changed)
+	}
+	if len(got.Removed) != 2 || got.Removed[0] != 3 || got.Removed[1] != 5 {
+		t.Fatalf("removed wrong: %+v", got.Removed)
+	}
+}

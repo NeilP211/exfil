@@ -10,11 +10,13 @@ import (
 const ProtocolVersion uint8 = 1
 
 const (
-	TypeInvalid  uint8 = 0x00
-	TypeHello    uint8 = 0x01
-	TypeWelcome  uint8 = 0x02
-	TypeInput    uint8 = 0x10
-	TypeSnapshot uint8 = 0x20
+	TypeInvalid       uint8 = 0x00
+	TypeHello         uint8 = 0x01
+	TypeWelcome       uint8 = 0x02
+	TypeInput         uint8 = 0x10
+	TypeSnapshotAck   uint8 = 0x11
+	TypeSnapshot      uint8 = 0x20
+	TypeDeltaSnapshot uint8 = 0x21
 )
 
 var errBadMessage = errors.New("protocol: malformed message")
@@ -142,4 +144,93 @@ func DecodeSnapshot(b []byte) (Snapshot, error) {
 		off += 13
 	}
 	return s, nil
+}
+
+// --- SnapshotAck ---
+
+func EncodeSnapshotAck(tick uint32) []byte {
+	b := make([]byte, 5)
+	b[0] = TypeSnapshotAck
+	binary.LittleEndian.PutUint32(b[1:], tick)
+	return b
+}
+
+func DecodeSnapshotAck(b []byte) (uint32, error) {
+	if len(b) != 5 || b[0] != TypeSnapshotAck {
+		return 0, errBadMessage
+	}
+	return binary.LittleEndian.Uint32(b[1:]), nil
+}
+
+// --- DeltaSnapshot ---
+
+// DeltaSnapshot is a snapshot expressed as changes against a baseline world.
+type DeltaSnapshot struct {
+	Tick         uint32
+	AckSeq       uint32
+	BaselineTick uint32
+	Changed      []SnapPlayer
+	Removed      []uint8
+}
+
+func EncodeDeltaSnapshot(d DeltaSnapshot) []byte {
+	b := make([]byte, 14+13*len(d.Changed)+1+len(d.Removed))
+	b[0] = TypeDeltaSnapshot
+	binary.LittleEndian.PutUint32(b[1:], d.Tick)
+	binary.LittleEndian.PutUint32(b[5:], d.AckSeq)
+	binary.LittleEndian.PutUint32(b[9:], d.BaselineTick)
+	b[13] = uint8(len(d.Changed))
+	off := 14
+	for _, p := range d.Changed {
+		b[off] = p.Slot
+		binary.LittleEndian.PutUint32(b[off+1:], uint32(p.PosX))
+		binary.LittleEndian.PutUint32(b[off+5:], uint32(p.PosY))
+		binary.LittleEndian.PutUint32(b[off+9:], uint32(p.Health))
+		off += 13
+	}
+	b[off] = uint8(len(d.Removed))
+	off++
+	for _, slot := range d.Removed {
+		b[off] = slot
+		off++
+	}
+	return b
+}
+
+func DecodeDeltaSnapshot(b []byte) (DeltaSnapshot, error) {
+	if len(b) < 14 || b[0] != TypeDeltaSnapshot {
+		return DeltaSnapshot{}, errBadMessage
+	}
+	changedCount := int(b[13])
+	off := 14 + 13*changedCount
+	if len(b) < off+1 {
+		return DeltaSnapshot{}, errBadMessage
+	}
+	removedCount := int(b[off])
+	if len(b) != off+1+removedCount {
+		return DeltaSnapshot{}, errBadMessage
+	}
+	d := DeltaSnapshot{
+		Tick:         binary.LittleEndian.Uint32(b[1:]),
+		AckSeq:       binary.LittleEndian.Uint32(b[5:]),
+		BaselineTick: binary.LittleEndian.Uint32(b[9:]),
+		Changed:      make([]SnapPlayer, changedCount),
+		Removed:      make([]uint8, removedCount),
+	}
+	o := 14
+	for i := 0; i < changedCount; i++ {
+		d.Changed[i] = SnapPlayer{
+			Slot:   b[o],
+			PosX:   int32(binary.LittleEndian.Uint32(b[o+1:])),
+			PosY:   int32(binary.LittleEndian.Uint32(b[o+5:])),
+			Health: int32(binary.LittleEndian.Uint32(b[o+9:])),
+		}
+		o += 13
+	}
+	o = off + 1
+	for i := 0; i < removedCount; i++ {
+		d.Removed[i] = b[o]
+		o++
+	}
+	return d, nil
 }

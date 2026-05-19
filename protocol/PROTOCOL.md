@@ -34,3 +34,20 @@ the server's current tick.
 
 `ack_seq` is the highest Input `seq` the server has consumed from this client.
 Phase 3 sends full snapshots; delta compression arrives in Plan 2.
+
+## SnapshotAck (0x11) — client -> server
+
+`[type:u8=0x11][tick:u32]` — tells the server the newest snapshot tick the
+client has fully received. The server uses it as the delta baseline.
+
+## DeltaSnapshot (0x21) — server -> client
+
+`[type:u8=0x21][tick:u32][ack_seq:u32][baseline_tick:u32][changed_count:u8]`
+followed by `changed_count` player records (`[slot:u8][pos_x:i32][pos_y:i32]
+[health:i32]`), then `[removed_count:u8]` followed by `removed_count` ×
+`[slot:u8]`.
+
+A player is "changed" if it is occupied now and either absent from the
+baseline or different from it. A player is "removed" if it was occupied in the
+baseline and is not occupied now. `baseline_tick = 0xFFFFFFFF` means the delta
+is against the empty world (a full snapshot in delta form).
