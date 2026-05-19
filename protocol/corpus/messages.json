@@ -1,0 +1,30 @@
+{
+  "hello": {
+    "hex": "0101"
+  },
+  "input": {
+    "hex": "109210000001ff",
+    "move_x": 1,
+    "move_y": -1,
+    "seq": 4242
+  },
+  "snapshot": {
+    "ack_seq": 7,
+    "hex": "20630000000700000001006400000038ffffff64000000",
+    "players": [
+      {
+        "Slot": 0,
+        "PosX": 100,
+        "PosY": -200,
+        "Health": 100
+      }
+    ],
+    "tick": 99
+  },
+  "version": 1,
+  "welcome": {
+    "hex": "020263000000",
+    "slot": 2,
+    "tick": 99
+  }
+}
