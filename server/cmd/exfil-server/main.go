@@ -26,11 +26,7 @@ func main() {
 	// Drive the authoritative 64Hz tick loop in the background.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	go func() {
-		for ctx.Err() == nil {
-			driver.RunFor(time.Second)
-		}
-	}()
+	go driver.Run(ctx)
 
 	mux := http.NewServeMux()
 	mux.Handle("/ws", wsapi.NewHandler(h))
