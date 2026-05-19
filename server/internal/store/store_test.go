@@ -95,6 +95,24 @@ func TestStashSurvivesReopen(t *testing.T) {
 	}
 }
 
+func TestTelemetryRoundTrip(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	if err := s.RecordTelemetry(ctx, "peekers_advantage_ms", 137.5, "interp=6"); err != nil {
+		t.Fatalf("record: %v", err)
+	}
+	if err := s.RecordTelemetry(ctx, "peekers_advantage_ms", 112.0, "interp=4"); err != nil {
+		t.Fatalf("record: %v", err)
+	}
+	points, err := s.LoadTelemetry(ctx, "peekers_advantage_ms")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if len(points) != 2 {
+		t.Fatalf("want 2 telemetry points, got %d", len(points))
+	}
+}
+
 func TestRecordMatch(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()

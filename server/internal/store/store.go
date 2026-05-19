@@ -98,7 +98,7 @@ func (s *Store) migrate(ctx context.Context) error {
 // repeatable. The item_catalog (seed data) is left intact.
 func (s *Store) truncateForTest(ctx context.Context) error {
 	_, err := s.pool.Exec(ctx,
-		`TRUNCATE player_stash, match_result, match_history RESTART IDENTITY CASCADE`)
+		`TRUNCATE player_stash, match_result, match_history, telemetry RESTART IDENTITY CASCADE`)
 	return err
 }
 
