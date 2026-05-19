@@ -3,6 +3,7 @@ package game
 import (
 	"sync"
 
+	"github.com/NeilP211/exfil/server/internal/fixedp"
 	"github.com/NeilP211/exfil/server/internal/sim"
 )
 
@@ -71,6 +72,14 @@ func (l *Loop) AckSeq(slot int) uint32 {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.queues[slot].LatestSeq()
+}
+
+// SetPosForTest places a player at whole-unit coordinates. Test support only.
+func (l *Loop) SetPosForTest(slot int, x, y int32) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.world.Players[slot].PosX = fixedp.FromInt(x)
+	l.world.Players[slot].PosY = fixedp.FromInt(y)
 }
 
 // Snapshot atomically returns a copy of the world and the latest input

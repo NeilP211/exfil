@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/NeilP211/exfil/server/internal/game"
+	"github.com/NeilP211/exfil/server/internal/interest"
 	"github.com/NeilP211/exfil/server/internal/protocol"
 	"github.com/NeilP211/exfil/server/internal/sim"
 )
@@ -64,11 +65,12 @@ func (h *Hub) SnapshotFor(c *Client) protocol.Snapshot {
 		Tick:   w.Tick,
 		AckSeq: ackSeq,
 	}
+	vis := interest.Visible(&w, c.Slot)
 	for slot := 0; slot < sim.MaxPlayers; slot++ {
-		p := w.Players[slot]
-		if !p.Occupied {
+		if !vis[slot] {
 			continue
 		}
+		p := w.Players[slot]
 		snap.Players = append(snap.Players, protocol.SnapPlayer{
 			Slot:   uint8(slot),
 			PosX:   int32(p.PosX),

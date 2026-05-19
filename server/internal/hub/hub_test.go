@@ -33,6 +33,23 @@ func TestLeaveFreesSlot(t *testing.T) {
 	}
 }
 
+func TestSnapshotForExcludesDistantPlayers(t *testing.T) {
+	h := NewHub(game.NewLoop())
+	a, _ := h.Join() // slot 0
+	b, _ := h.Join() // slot 1
+	_ = b
+
+	h.Loop().SetPosForTest(a.Slot, 5, 5)
+	h.Loop().SetPosForTest(b.Slot, 95, 95)
+
+	snap := h.SnapshotFor(a)
+	for _, p := range snap.Players {
+		if int(p.Slot) == b.Slot {
+			t.Fatal("distant player should be filtered out of the snapshot")
+		}
+	}
+}
+
 func TestSnapshotForListsOccupiedPlayers(t *testing.T) {
 	h := NewHub(game.NewLoop())
 	c, _ := h.Join()
