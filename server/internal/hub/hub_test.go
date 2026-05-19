@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/NeilP211/exfil/server/internal/game"
+	"github.com/NeilP211/exfil/server/internal/loot"
 	"github.com/NeilP211/exfil/server/internal/protocol"
 	"github.com/NeilP211/exfil/server/internal/sim"
 )
@@ -66,6 +67,40 @@ func TestHubResolveShotAppliesDamage(t *testing.T) {
 	}
 	if hit.Target != uint8(b.Slot) || hit.TargetHealth != 75 {
 		t.Fatalf("unexpected hit result: %+v", hit)
+	}
+}
+
+func TestHubPickupAddsToInventory(t *testing.T) {
+	h := NewHub(game.NewLoop())
+	c, _ := h.Join()
+	h.Loop().SetPosForTest(c.Slot, 10, 10)
+
+	// The hub seeds a loot field; place a known item next to the player.
+	id := h.SeedLootForTest(loot.Ammo, 10, 10)
+
+	got, ok := h.TryPickup(c, id)
+	if !ok || got != loot.Ammo {
+		t.Fatalf("pickup should succeed with the ammo, got ok=%v item=%v", ok, got)
+	}
+	inv := h.InventoryFor(c)
+	if len(inv) != 1 || inv[0] != loot.Ammo {
+		t.Fatalf("inventory should hold the ammo, got %v", inv)
+	}
+	// The item is gone from the ground.
+	for _, it := range h.LootItems() {
+		if it.ID == id {
+			t.Fatal("picked-up item should no longer be on the ground")
+		}
+	}
+}
+
+func TestHubPickupFailsWhenFarAway(t *testing.T) {
+	h := NewHub(game.NewLoop())
+	c, _ := h.Join()
+	h.Loop().SetPosForTest(c.Slot, 10, 10)
+	id := h.SeedLootForTest(loot.Medkit, 90, 90)
+	if _, ok := h.TryPickup(c, id); ok {
+		t.Fatal("pickup of a distant item must fail")
 	}
 }
 

@@ -89,6 +89,10 @@ func serve(ctx context.Context, conn *websocket.Conn, h *hub.Hub) {
 							protocol.EncodeHit(hit))
 					}
 				}
+			case protocol.TypePickup:
+				if pk, err := protocol.DecodePickup(m); err == nil {
+					h.TryPickup(client, pk.ItemID)
+				}
 			}
 		}
 	}()
@@ -120,8 +124,41 @@ func serve(ctx context.Context, conn *websocket.Conn, h *hub.Hub) {
 				conn.Close(websocket.StatusInternalError, "write failed")
 				return
 			}
+			lootMsg := protocol.EncodeLootState(lootStateOf(h))
+			if err := conn.Write(ctx, websocket.MessageBinary, lootMsg); err != nil {
+				conn.Close(websocket.StatusInternalError, "write failed")
+				return
+			}
+			invMsg := protocol.EncodeInventoryState(inventoryStateOf(h, client))
+			if err := conn.Write(ctx, websocket.MessageBinary, invMsg); err != nil {
+				conn.Close(websocket.StatusInternalError, "write failed")
+				return
+			}
 		}
 	}
+}
+
+// lootStateOf builds the ground-loot message from the hub.
+func lootStateOf(h *hub.Hub) protocol.LootState {
+	var ls protocol.LootState
+	for _, it := range h.LootItems() {
+		ls.Items = append(ls.Items, protocol.LootEntry{
+			ID:   it.ID,
+			Type: uint8(it.Type),
+			PosX: int32(it.PosX),
+			PosY: int32(it.PosY),
+		})
+	}
+	return ls
+}
+
+// inventoryStateOf builds a client's inventory message from the hub.
+func inventoryStateOf(h *hub.Hub, c *hub.Client) protocol.InventoryState {
+	var is protocol.InventoryState
+	for _, t := range h.InventoryFor(c) {
+		is.Items = append(is.Items, uint8(t))
+	}
+	return is
 }
 
 // snapshotToWorld rebuilds a sim.WorldState from a hub snapshot so the delta

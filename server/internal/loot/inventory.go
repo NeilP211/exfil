@@ -31,3 +31,6 @@ func (inv *Inventory) Items() []ItemType {
 	copy(out, inv.items)
 	return out
 }
+
+// InventoryCapacity is the per-match inventory slot count.
+const InventoryCapacity = 12

@@ -49,13 +49,20 @@ func TestHandshakeAndSnapshotFlow(t *testing.T) {
 	}
 	h.Loop().Tick()
 
-	_, msg, err = conn.Read(ctx)
-	if err != nil {
-		t.Fatalf("read delta snapshot: %v", err)
-	}
-	d, err := protocol.DecodeDeltaSnapshot(msg)
-	if err != nil {
-		t.Fatalf("decode delta snapshot: %v", err)
+	var d protocol.DeltaSnapshot
+	for {
+		_, msg, err = conn.Read(ctx)
+		if err != nil {
+			t.Fatalf("read delta snapshot: %v", err)
+		}
+		if protocol.MessageTypeOf(msg) != protocol.TypeDeltaSnapshot {
+			continue // skip LootState, InventoryState, etc.
+		}
+		d, err = protocol.DecodeDeltaSnapshot(msg)
+		if err != nil {
+			t.Fatalf("decode delta snapshot: %v", err)
+		}
+		break
 	}
 	if d.BaselineTick != 0xFFFFFFFF {
 		t.Fatalf("first snapshot should use the empty baseline, got %d", d.BaselineTick)
@@ -84,6 +91,9 @@ func TestHandshakeAndSnapshotFlow(t *testing.T) {
 		_, msg, err = conn.Read(ctx)
 		if err != nil {
 			t.Fatalf("read post-ack delta: %v", err)
+		}
+		if protocol.MessageTypeOf(msg) != protocol.TypeDeltaSnapshot {
+			continue // skip LootState, InventoryState, etc.
 		}
 		d2, err := protocol.DecodeDeltaSnapshot(msg)
 		if err != nil {

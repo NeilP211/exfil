@@ -4,8 +4,10 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/NeilP211/exfil/server/internal/fixedp"
 	"github.com/NeilP211/exfil/server/internal/game"
 	"github.com/NeilP211/exfil/server/internal/interest"
+	"github.com/NeilP211/exfil/server/internal/loot"
 	"github.com/NeilP211/exfil/server/internal/protocol"
 	"github.com/NeilP211/exfil/server/internal/sim"
 )
@@ -18,13 +20,33 @@ type Client struct{ Slot int }
 
 // Hub owns the slot allocator and mediates access to one game Loop.
 type Hub struct {
-	mu    sync.Mutex
-	loop  *game.Loop
-	slots *Slots
+	mu          sync.Mutex
+	loop        *game.Loop
+	slots       *Slots
+	field       *loot.LootField
+	inventories [sim.MaxPlayers]*loot.Inventory
 }
 
 func NewHub(loop *game.Loop) *Hub {
-	return &Hub{loop: loop, slots: NewSlots()}
+	h := &Hub{
+		loop:  loop,
+		slots: NewSlots(),
+		field: loot.NewLootField(defaultLootSpawns()),
+	}
+	for i := range h.inventories {
+		h.inventories[i] = loot.NewInventory(loot.InventoryCapacity)
+	}
+	return h
+}
+
+// defaultLootSpawns is the loot layout used until the map (Phase 12) supplies
+// real spawn zones.
+func defaultLootSpawns() []loot.Spawn {
+	return []loot.Spawn{
+		{Type: loot.Ammo, PosX: fixedp.FromInt(15), PosY: fixedp.FromInt(15)},
+		{Type: loot.Medkit, PosX: fixedp.FromInt(85), PosY: fixedp.FromInt(85)},
+		{Type: loot.Valuable, PosX: fixedp.FromInt(50), PosY: fixedp.FromInt(20)},
+	}
 }
 
 // Loop exposes the underlying game loop (used by the driver and tests).
@@ -84,4 +106,48 @@ func (h *Hub) SnapshotFor(c *Client) protocol.Snapshot {
 		})
 	}
 	return snap
+}
+
+// TryPickup attempts a loot pickup for a client: the loot field validates
+// proximity, then the player's inventory must have space.
+func (h *Hub) TryPickup(c *Client, itemID uint32) (loot.ItemType, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	w := h.loop.World()
+	p := w.Players[c.Slot]
+	inv := h.inventories[c.Slot]
+	if !inv.HasSpace() {
+		return 0, false
+	}
+	item, ok := h.field.TryPickup(p.PosX, p.PosY, itemID)
+	if !ok {
+		return 0, false
+	}
+	inv.TryAdd(item.Type)
+	return item.Type, true
+}
+
+// InventoryFor returns the item types a client currently holds.
+func (h *Hub) InventoryFor(c *Client) []loot.ItemType {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.inventories[c.Slot].Items()
+}
+
+// LootItems returns the loot still on the ground.
+func (h *Hub) LootItems() []loot.Item {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.field.Active()
+}
+
+// SeedLootForTest replaces the loot field with a single item at (x,y) and
+// returns its id. Test support only.
+func (h *Hub) SeedLootForTest(t loot.ItemType, x, y int32) uint32 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.field = loot.NewLootField([]loot.Spawn{
+		{Type: t, PosX: fixedp.FromInt(x), PosY: fixedp.FromInt(y)},
+	})
+	return h.field.Active()[0].ID
 }
