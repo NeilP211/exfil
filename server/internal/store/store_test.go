@@ -94,3 +94,29 @@ func TestStashSurvivesReopen(t *testing.T) {
 		t.Fatalf("stash did not survive reopen: items=%v err=%v", items, err)
 	}
 }
+
+func TestRecordMatch(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	start := time.Now().Add(-10 * time.Minute)
+	end := time.Now()
+	results := []MatchResult{
+		{PlayerID: "alice", Outcome: "extracted", ItemsExtracted: 4},
+		{PlayerID: "bob", Outcome: "died", ItemsExtracted: 0},
+	}
+	matchID, err := s.RecordMatch(ctx, start, end, results)
+	if err != nil {
+		t.Fatalf("record: %v", err)
+	}
+	if matchID <= 0 {
+		t.Fatalf("expected a positive match id, got %d", matchID)
+	}
+	var n int
+	if err := s.pool.QueryRow(ctx,
+		`SELECT count(*) FROM match_result WHERE match_id=$1`, matchID).Scan(&n); err != nil {
+		t.Fatalf("count results: %v", err)
+	}
+	if n != 2 {
+		t.Fatalf("want 2 recorded results, got %d", n)
+	}
+}
