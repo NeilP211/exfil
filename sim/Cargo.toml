@@ -5,3 +5,7 @@ edition.workspace = true
 
 [lib]
 crate-type = ["lib"]
+
+[[bin]]
+name = "gen_corpus"
+path = "src/bin/gen_corpus.rs"
