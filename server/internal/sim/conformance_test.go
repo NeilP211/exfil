@@ -5,15 +5,22 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/NeilP211/exfil/server/internal/fixedp"
 )
 
 type simTrace struct {
 	Seed   uint64      `json:"seed"`
 	Ticks  int         `json:"ticks"`
+	Spawns [][2]int32  `json:"spawns"`
 	Frames [][][2]int8 `json:"frames"`
 	Hashes []uint64    `json:"hashes"`
 }
 
+// TestGoSimMatchesRustTrace replays the Rust-generated corpus through the Go
+// simulation and asserts identical per-tick world hashes. The corpus spawns
+// players adjacent to walls, so this also proves cross-language wall-collision
+// agreement.
 func TestGoSimMatchesRustTrace(t *testing.T) {
 	p := filepath.Join("..", "..", "..", "protocol", "corpus", "sim_trace.json")
 	raw, err := os.ReadFile(p)
@@ -26,8 +33,13 @@ func TestGoSimMatchesRustTrace(t *testing.T) {
 	}
 
 	w := NewWorld()
-	for s := 0; s < MaxPlayers; s++ {
-		w.Spawn(s)
+	for s, sp := range tr.Spawns {
+		w.Players[s] = PlayerState{
+			Occupied: true,
+			PosX:     fixedp.FromInt(sp[0]),
+			PosY:     fixedp.FromInt(sp[1]),
+			Health:   100,
+		}
 	}
 	for i, frame := range tr.Frames {
 		var inputs [MaxPlayers]PlayerInput
