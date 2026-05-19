@@ -84,6 +84,15 @@ export class GameConnection {
     return this.seq;
   }
 
+  /**
+   * Send a movement input with an explicit sequence number.
+   * Use this when the WASM GameClient has already assigned the seq via
+   * `predict()` — the same seq must reach the server for reconciliation.
+   */
+  sendInputWithSeq(seq: number, moveX: number, moveY: number) {
+    this.ws.send(encodeInput(seq, moveX, moveY));
+  }
+
   /** Send a fire request aimed in direction (aimX, aimY) at view tick. */
   sendShoot(viewTick: number, aimX: number, aimY: number) {
     this.seq += 1;
