@@ -5,3 +5,6 @@
 pub mod interp;
 pub mod net;
 pub mod predict;
+
+#[cfg(target_arch = "wasm32")]
+pub mod wasm;

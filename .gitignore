@@ -5,3 +5,4 @@ server/exfil-server
 node_modules
 .env
 *.log
+client/pkg
