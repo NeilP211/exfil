@@ -1,0 +1,6 @@
+.git
+target
+client/pkg
+web/node_modules
+web/dist
+**/*.log
