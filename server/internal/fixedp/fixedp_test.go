@@ -23,3 +23,15 @@ func TestDivInvertsMul(t *testing.T) {
 		t.Fatal("6/2 != 3")
 	}
 }
+
+func TestSqrt(t *testing.T) {
+	if got := Sqrt(FromInt(16)); got.ToInt() != 4 {
+		t.Fatalf("sqrt(16): want 4 got %d", got.ToInt())
+	}
+	if got := Sqrt(FromInt(2)); got <= FromInt(1) || got >= FromInt(2) {
+		t.Fatalf("sqrt(2) should be between 1 and 2, got raw %d", int32(got))
+	}
+	if Sqrt(FromInt(0)) != 0 {
+		t.Fatal("sqrt(0) must be 0")
+	}
+}
