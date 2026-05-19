@@ -10,6 +10,7 @@ import (
 
 	"nhooyr.io/websocket"
 
+	"github.com/NeilP211/exfil/server/internal/anticheat"
 	"github.com/NeilP211/exfil/server/internal/delta"
 	"github.com/NeilP211/exfil/server/internal/hub"
 	"github.com/NeilP211/exfil/server/internal/protocol"
@@ -51,6 +52,12 @@ func serve(ctx context.Context, conn *websocket.Conn, h *hub.Hub) {
 
 	enc := delta.NewEncoder()
 
+	now := time.Now()
+	// A legitimate client sends ~64 inputs/s; allow generous headroom.
+	inputBucket := anticheat.NewBucket(192, 192, now)
+	// A weapon fires a few times a second at most.
+	shotBucket := anticheat.NewBucket(8, 8, now)
+
 	w0 := h.Loop().World()
 	welcome := protocol.EncodeWelcome(uint8(client.Slot), w0.Tick)
 	if err := conn.Write(ctx, websocket.MessageBinary, welcome); err != nil {
@@ -72,8 +79,11 @@ func serve(ctx context.Context, conn *websocket.Conn, h *hub.Hub) {
 			}
 			switch protocol.MessageTypeOf(m) {
 			case protocol.TypeInput:
+				if !inputBucket.Allow(time.Now()) {
+					break // rate-limited: drop this input
+				}
 				if in, err := protocol.DecodeInput(m); err == nil {
-					h.SubmitInput(client, in)
+					h.SubmitInput(client, anticheat.SanitizeInput(in))
 				}
 			case protocol.TypeSnapshotAck:
 				if tick, err := protocol.DecodeSnapshotAck(m); err == nil {
@@ -83,7 +93,14 @@ func serve(ctx context.Context, conn *websocket.Conn, h *hub.Hub) {
 					ackMu.Unlock()
 				}
 			case protocol.TypeShoot:
+				if !shotBucket.Allow(time.Now()) {
+					break // rate-limited: drop this shot
+				}
 				if sh, err := protocol.DecodeShoot(m); err == nil {
+					currentTick := h.Loop().World().Tick
+					if !anticheat.ValidShot(sh, currentTick) {
+						break // implausible view tick: drop
+					}
 					if hit, ok := h.ResolveShot(client, sh); ok {
 						_ = conn.Write(ctx, websocket.MessageBinary,
 							protocol.EncodeHit(hit))
