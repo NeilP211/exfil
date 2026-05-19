@@ -3,6 +3,14 @@
 version = 4
 
 [[package]]
+name = "exfil-client"
+version = "0.1.0"
+dependencies = [
+ "exfil-protocol",
+ "exfil-sim",
+]
+
+[[package]]
 name = "exfil-protocol"
 version = "0.1.0"
 

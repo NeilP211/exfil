@@ -2,5 +2,6 @@
 //! Reuses the deterministic `exfil-sim` core so client prediction and the
 //! authoritative server agree.
 
+pub mod interp;
 pub mod net;
 pub mod predict;
