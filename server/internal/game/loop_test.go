@@ -28,6 +28,23 @@ func TestLoopAppliesQueuedInput(t *testing.T) {
 	}
 }
 
+func TestLoopRecordsWorldsForRewind(t *testing.T) {
+	loop := NewLoop()
+	loop.AddPlayer(0)
+	for i := 0; i < 20; i++ {
+		loop.SubmitInput(0, uint32(i+1), sim.PlayerInput{MoveX: 1})
+		loop.Tick()
+	}
+	past := loop.RewindTo(5)
+	now := loop.World()
+	if past.Players[0].PosX >= now.Players[0].PosX {
+		t.Fatal("rewound world should show the player further back")
+	}
+	if past.Tick != 5 {
+		t.Fatalf("want rewound tick 5, got %d", past.Tick)
+	}
+}
+
 func TestLoopReplayIsDeterministic(t *testing.T) {
 	run := func() uint64 {
 		loop := NewLoop()

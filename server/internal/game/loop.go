@@ -15,6 +15,7 @@ type Loop struct {
 	mu     sync.Mutex
 	world  sim.WorldState
 	queues [sim.MaxPlayers]*InputQueue
+	ring   *WorldRing
 }
 
 func NewLoop() *Loop {
@@ -22,6 +23,7 @@ func NewLoop() *Loop {
 	for i := range l.queues {
 		l.queues[i] = NewInputQueue()
 	}
+	l.ring = NewWorldRing()
 	return l
 }
 
@@ -58,6 +60,7 @@ func (l *Loop) Tick() {
 		}
 	}
 	sim.Step(&l.world, &inputs)
+	l.ring.Push(l.world)
 }
 
 // World returns a copy of the current authoritative world.
@@ -88,4 +91,13 @@ func (l *Loop) Snapshot(slot int) (sim.WorldState, uint32) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.world, l.queues[slot].LatestSeq()
+}
+
+// RewindTo returns the authoritative world as it was at `tick`, for
+// lag-compensated hit validation. Ticks older than the ring clamp to its
+// oldest retained world.
+func (l *Loop) RewindTo(tick uint32) sim.WorldState {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.ring.AtOrOldest(tick)
 }
