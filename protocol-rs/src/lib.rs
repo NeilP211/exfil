@@ -6,7 +6,9 @@ pub const PROTOCOL_VERSION: u8 = 1;
 pub const TYPE_HELLO: u8 = 0x01;
 pub const TYPE_WELCOME: u8 = 0x02;
 pub const TYPE_INPUT: u8 = 0x10;
+pub const TYPE_SNAPSHOT_ACK: u8 = 0x11;
 pub const TYPE_SNAPSHOT: u8 = 0x20;
+pub const TYPE_DELTA_SNAPSHOT: u8 = 0x21;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct DecodeError;
@@ -123,6 +125,82 @@ pub fn decode_snapshot(b: &[u8]) -> Result<Snapshot, DecodeError> {
     Ok(Snapshot { tick: rd_u32(b, 1), ack_seq: rd_u32(b, 5), players })
 }
 
+// --- SnapshotAck ---
+
+pub fn encode_snapshot_ack(tick: u32) -> Vec<u8> {
+    let mut b = vec![TYPE_SNAPSHOT_ACK];
+    b.extend_from_slice(&tick.to_le_bytes());
+    b
+}
+
+pub fn decode_snapshot_ack(b: &[u8]) -> Result<u32, DecodeError> {
+    if b.len() != 5 || b[0] != TYPE_SNAPSHOT_ACK {
+        return Err(DecodeError);
+    }
+    Ok(rd_u32(b, 1))
+}
+
+// --- DeltaSnapshot ---
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeltaSnapshot {
+    pub tick: u32,
+    pub ack_seq: u32,
+    pub baseline_tick: u32,
+    pub changed: Vec<SnapPlayer>,
+    pub removed: Vec<u8>,
+}
+
+pub fn encode_delta_snapshot(d: &DeltaSnapshot) -> Vec<u8> {
+    let mut b = vec![TYPE_DELTA_SNAPSHOT];
+    b.extend_from_slice(&d.tick.to_le_bytes());
+    b.extend_from_slice(&d.ack_seq.to_le_bytes());
+    b.extend_from_slice(&d.baseline_tick.to_le_bytes());
+    b.push(d.changed.len() as u8);
+    for p in &d.changed {
+        b.push(p.slot);
+        b.extend_from_slice(&p.pos_x.to_le_bytes());
+        b.extend_from_slice(&p.pos_y.to_le_bytes());
+        b.extend_from_slice(&p.health.to_le_bytes());
+    }
+    b.push(d.removed.len() as u8);
+    b.extend_from_slice(&d.removed);
+    b
+}
+
+pub fn decode_delta_snapshot(b: &[u8]) -> Result<DeltaSnapshot, DecodeError> {
+    if b.len() < 14 || b[0] != TYPE_DELTA_SNAPSHOT {
+        return Err(DecodeError);
+    }
+    let changed_count = b[13] as usize;
+    let removed_off = 14 + 13 * changed_count;
+    if b.len() < removed_off + 1 {
+        return Err(DecodeError);
+    }
+    let removed_count = b[removed_off] as usize;
+    if b.len() != removed_off + 1 + removed_count {
+        return Err(DecodeError);
+    }
+    let mut changed = Vec::with_capacity(changed_count);
+    for i in 0..changed_count {
+        let off = 14 + 13 * i;
+        changed.push(SnapPlayer {
+            slot: b[off],
+            pos_x: rd_u32(b, off + 1) as i32,
+            pos_y: rd_u32(b, off + 5) as i32,
+            health: rd_u32(b, off + 9) as i32,
+        });
+    }
+    let removed = b[removed_off + 1..].to_vec();
+    Ok(DeltaSnapshot {
+        tick: rd_u32(b, 1),
+        ack_seq: rd_u32(b, 5),
+        baseline_tick: rd_u32(b, 9),
+        changed,
+        removed,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -154,5 +232,22 @@ mod tests {
     #[test]
     fn decode_rejects_wrong_type() {
         assert!(decode_input(&[0x99]).is_err());
+    }
+
+    #[test]
+    fn delta_snapshot_round_trip() {
+        let d = DeltaSnapshot {
+            tick: 50,
+            ack_seq: 9,
+            baseline_tick: 40,
+            changed: vec![SnapPlayer { slot: 1, pos_x: 10, pos_y: 20, health: 90 }],
+            removed: vec![3, 5],
+        };
+        assert_eq!(decode_delta_snapshot(&encode_delta_snapshot(&d)).unwrap(), d);
+    }
+
+    #[test]
+    fn snapshot_ack_round_trip() {
+        assert_eq!(decode_snapshot_ack(&encode_snapshot_ack(777)).unwrap(), 777);
     }
 }
