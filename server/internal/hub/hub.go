@@ -58,6 +58,11 @@ func (h *Hub) SubmitInput(c *Client, in protocol.Input) {
 	})
 }
 
+// ResolveShot validates a shot from a client against the lag-compensated world.
+func (h *Hub) ResolveShot(c *Client, s protocol.Shoot) (protocol.Hit, bool) {
+	return h.loop.ResolveShot(c.Slot, s)
+}
+
 // SnapshotFor builds a full snapshot for a client from the current world.
 func (h *Hub) SnapshotFor(c *Client) protocol.Snapshot {
 	w, ackSeq := h.loop.Snapshot(c.Slot)

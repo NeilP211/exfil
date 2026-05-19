@@ -82,6 +82,13 @@ func serve(ctx context.Context, conn *websocket.Conn, h *hub.Hub) {
 					haveAck = true
 					ackMu.Unlock()
 				}
+			case protocol.TypeShoot:
+				if sh, err := protocol.DecodeShoot(m); err == nil {
+					if hit, ok := h.ResolveShot(client, sh); ok {
+						_ = conn.Write(ctx, websocket.MessageBinary,
+							protocol.EncodeHit(hit))
+					}
+				}
 			}
 		}
 	}()

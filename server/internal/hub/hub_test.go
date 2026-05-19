@@ -50,6 +50,25 @@ func TestSnapshotForExcludesDistantPlayers(t *testing.T) {
 	}
 }
 
+func TestHubResolveShotAppliesDamage(t *testing.T) {
+	h := NewHub(game.NewLoop())
+	a, _ := h.Join()
+	b, _ := h.Join()
+	h.Loop().SetPosForTest(a.Slot, 10, 10)
+	h.Loop().SetPosForTest(b.Slot, 20, 10)
+	h.Loop().Tick()
+
+	hit, ok := h.ResolveShot(a, protocol.Shoot{
+		ViewTick: h.Loop().World().Tick, AimX: 65536, AimY: 0,
+	})
+	if !ok {
+		t.Fatal("expected the lined-up shot to hit")
+	}
+	if hit.Target != uint8(b.Slot) || hit.TargetHealth != 75 {
+		t.Fatalf("unexpected hit result: %+v", hit)
+	}
+}
+
 func TestSnapshotForListsOccupiedPlayers(t *testing.T) {
 	h := NewHub(game.NewLoop())
 	c, _ := h.Join()
