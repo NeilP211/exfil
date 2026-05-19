@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "wasm": "PATH=\"$HOME/.cargo/bin:$PATH\" wasm-pack build ../client --target web --out-dir pkg",
+    "build": "npm run wasm && tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run"
   },
