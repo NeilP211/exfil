@@ -71,8 +71,14 @@ func Step(w *WorldState, inputs *[MaxPlayers]PlayerInput) {
 			return unit.Mul(moveSpeed).Mul(dt)
 		}
 		p := &w.Players[slot]
-		p.PosX = p.PosX.Add(axis(in.MoveX)).ClampTo(arenaZero, arena)
-		p.PosY = p.PosY.Add(axis(in.MoveY)).ClampTo(arenaZero, arena)
+		candX := p.PosX.Add(axis(in.MoveX)).ClampTo(arenaZero, arena)
+		if !PointInWall(candX, p.PosY) {
+			p.PosX = candX
+		}
+		candY := p.PosY.Add(axis(in.MoveY)).ClampTo(arenaZero, arena)
+		if !PointInWall(p.PosX, candY) {
+			p.PosY = candY
+		}
 	}
 	w.Tick++
 }
