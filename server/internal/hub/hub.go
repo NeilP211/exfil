@@ -6,6 +6,7 @@ import (
 
 	"github.com/NeilP211/exfil/server/internal/fixedp"
 	"github.com/NeilP211/exfil/server/internal/game"
+	"github.com/NeilP211/exfil/server/internal/gamemap"
 	"github.com/NeilP211/exfil/server/internal/interest"
 	"github.com/NeilP211/exfil/server/internal/loot"
 	"github.com/NeilP211/exfil/server/internal/protocol"
@@ -31,22 +32,12 @@ func NewHub(loop *game.Loop) *Hub {
 	h := &Hub{
 		loop:  loop,
 		slots: NewSlots(),
-		field: loot.NewLootField(defaultLootSpawns()),
+		field: loot.NewLootField(gamemap.LootSpawns()),
 	}
 	for i := range h.inventories {
 		h.inventories[i] = loot.NewInventory(loot.InventoryCapacity)
 	}
 	return h
-}
-
-// defaultLootSpawns is the loot layout used until the map (Phase 12) supplies
-// real spawn zones.
-func defaultLootSpawns() []loot.Spawn {
-	return []loot.Spawn{
-		{Type: loot.Ammo, PosX: fixedp.FromInt(15), PosY: fixedp.FromInt(15)},
-		{Type: loot.Medkit, PosX: fixedp.FromInt(85), PosY: fixedp.FromInt(85)},
-		{Type: loot.Valuable, PosX: fixedp.FromInt(50), PosY: fixedp.FromInt(20)},
-	}
 }
 
 // Loop exposes the underlying game loop (used by the driver and tests).
