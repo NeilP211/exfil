@@ -46,6 +46,9 @@ func (w *WorldState) Spawn(slot int) {
 	}
 }
 
+// FixedFromWire converts a raw wire int32 to a fixed-point value.
+func FixedFromWire(v int32) fixedp.Fixed { return fixedp.Fixed(v) }
+
 // Step advances the world by exactly one 64Hz tick.
 func Step(w *WorldState, inputs *[MaxPlayers]PlayerInput) {
 	for slot := 0; slot < MaxPlayers; slot++ {
