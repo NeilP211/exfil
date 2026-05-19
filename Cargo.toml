@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["sim", "protocol-rs"]
+members = ["sim", "protocol-rs", "client"]
 
 [workspace.package]
 edition = "2021"

@@ -1,0 +1,11 @@
+[package]
+name = "exfil-client"
+version = "0.1.0"
+edition.workspace = true
+
+[lib]
+crate-type = ["lib"]
+
+[dependencies]
+exfil-sim = { path = "../sim" }
+exfil-protocol = { path = "../protocol-rs" }
