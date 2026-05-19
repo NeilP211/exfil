@@ -55,3 +55,24 @@ jobs:
         run: |
           cd server && go run ./cmd/gen-protocol-corpus > ../protocol/corpus/messages.json
           git diff --exit-code protocol/corpus/messages.json
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: jetli/wasm-pack-action@v0.4.0
+      - run: wasm-pack build client --target web --out-dir pkg
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: cd web && npm ci
+      - run: cd web && npm run build
+      - run: cd web && npm test
