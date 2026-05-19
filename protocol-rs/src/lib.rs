@@ -7,8 +7,10 @@ pub const TYPE_HELLO: u8 = 0x01;
 pub const TYPE_WELCOME: u8 = 0x02;
 pub const TYPE_INPUT: u8 = 0x10;
 pub const TYPE_SNAPSHOT_ACK: u8 = 0x11;
+pub const TYPE_SHOOT: u8 = 0x12;
 pub const TYPE_SNAPSHOT: u8 = 0x20;
 pub const TYPE_DELTA_SNAPSHOT: u8 = 0x21;
+pub const TYPE_HIT: u8 = 0x22;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct DecodeError;
@@ -201,6 +203,66 @@ pub fn decode_delta_snapshot(b: &[u8]) -> Result<DeltaSnapshot, DecodeError> {
     })
 }
 
+// --- Shoot ---
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shoot {
+    pub seq: u32,
+    pub view_tick: u32,
+    pub aim_x: i32,
+    pub aim_y: i32,
+}
+
+pub fn encode_shoot(s: Shoot) -> Vec<u8> {
+    let mut b = vec![TYPE_SHOOT];
+    b.extend_from_slice(&s.seq.to_le_bytes());
+    b.extend_from_slice(&s.view_tick.to_le_bytes());
+    b.extend_from_slice(&s.aim_x.to_le_bytes());
+    b.extend_from_slice(&s.aim_y.to_le_bytes());
+    b
+}
+
+pub fn decode_shoot(b: &[u8]) -> Result<Shoot, DecodeError> {
+    if b.len() != 17 || b[0] != TYPE_SHOOT {
+        return Err(DecodeError);
+    }
+    Ok(Shoot {
+        seq: rd_u32(b, 1),
+        view_tick: rd_u32(b, 5),
+        aim_x: rd_u32(b, 9) as i32,
+        aim_y: rd_u32(b, 13) as i32,
+    })
+}
+
+// --- Hit ---
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hit {
+    pub shooter: u8,
+    pub target: u8,
+    pub damage: i32,
+    pub target_health: i32,
+}
+
+pub fn encode_hit(h: Hit) -> Vec<u8> {
+    let mut b = vec![TYPE_HIT, h.shooter, h.target];
+    b.extend_from_slice(&h.damage.to_le_bytes());
+    b.extend_from_slice(&h.target_health.to_le_bytes());
+    b
+}
+
+pub fn decode_hit(b: &[u8]) -> Result<Hit, DecodeError> {
+    if b.len() != 11 || b[0] != TYPE_HIT {
+        return Err(DecodeError);
+    }
+    Ok(Hit {
+        shooter: b[1],
+        target: b[2],
+        damage: rd_u32(b, 3) as i32,
+        target_health: rd_u32(b, 7) as i32,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,5 +311,17 @@ mod tests {
     #[test]
     fn snapshot_ack_round_trip() {
         assert_eq!(decode_snapshot_ack(&encode_snapshot_ack(777)).unwrap(), 777);
+    }
+
+    #[test]
+    fn shoot_round_trip() {
+        let s = Shoot { seq: 8, view_tick: 100, aim_x: 65536, aim_y: -65536 };
+        assert_eq!(decode_shoot(&encode_shoot(s)).unwrap(), s);
+    }
+
+    #[test]
+    fn hit_round_trip() {
+        let h = Hit { shooter: 1, target: 4, damage: 25, target_health: 75 };
+        assert_eq!(decode_hit(&encode_hit(h)).unwrap(), h);
     }
 }

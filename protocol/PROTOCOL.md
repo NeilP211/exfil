@@ -51,3 +51,14 @@ A player is "changed" if it is occupied now and either absent from the
 baseline or different from it. A player is "removed" if it was occupied in the
 baseline and is not occupied now. `baseline_tick = 0xFFFFFFFF` means the delta
 is against the empty world (a full snapshot in delta form).
+
+## Shoot (0x12) — client -> server
+
+`[type:u8=0x12][seq:u32][view_tick:u32][aim_x:i32][aim_y:i32]` — `view_tick` is
+the tick the client was rendering when it fired (used to rewind the world);
+`aim_x,aim_y` is the (un-normalised) aim direction in Q16.16.
+
+## Hit (0x22) — server -> client
+
+`[type:u8=0x22][shooter:u8][target:u8][damage:i32][target_health:i32]` — the
+server's authoritative outcome of a validated shot.

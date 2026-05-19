@@ -15,8 +15,10 @@ const (
 	TypeWelcome       uint8 = 0x02
 	TypeInput         uint8 = 0x10
 	TypeSnapshotAck   uint8 = 0x11
+	TypeShoot         uint8 = 0x12
 	TypeSnapshot      uint8 = 0x20
 	TypeDeltaSnapshot uint8 = 0x21
+	TypeHit           uint8 = 0x22
 )
 
 var errBadMessage = errors.New("protocol: malformed message")
@@ -160,6 +162,70 @@ func DecodeSnapshotAck(b []byte) (uint32, error) {
 		return 0, errBadMessage
 	}
 	return binary.LittleEndian.Uint32(b[1:]), nil
+}
+
+// --- Shoot ---
+
+// Shoot is a client's fire request.
+type Shoot struct {
+	Seq      uint32
+	ViewTick uint32
+	AimX     int32
+	AimY     int32
+}
+
+func EncodeShoot(s Shoot) []byte {
+	b := make([]byte, 17)
+	b[0] = TypeShoot
+	binary.LittleEndian.PutUint32(b[1:], s.Seq)
+	binary.LittleEndian.PutUint32(b[5:], s.ViewTick)
+	binary.LittleEndian.PutUint32(b[9:], uint32(s.AimX))
+	binary.LittleEndian.PutUint32(b[13:], uint32(s.AimY))
+	return b
+}
+
+func DecodeShoot(b []byte) (Shoot, error) {
+	if len(b) != 17 || b[0] != TypeShoot {
+		return Shoot{}, errBadMessage
+	}
+	return Shoot{
+		Seq:      binary.LittleEndian.Uint32(b[1:]),
+		ViewTick: binary.LittleEndian.Uint32(b[5:]),
+		AimX:     int32(binary.LittleEndian.Uint32(b[9:])),
+		AimY:     int32(binary.LittleEndian.Uint32(b[13:])),
+	}, nil
+}
+
+// --- Hit ---
+
+// Hit is the server's authoritative outcome of a validated shot.
+type Hit struct {
+	Shooter      uint8
+	Target       uint8
+	Damage       int32
+	TargetHealth int32
+}
+
+func EncodeHit(h Hit) []byte {
+	b := make([]byte, 11)
+	b[0] = TypeHit
+	b[1] = h.Shooter
+	b[2] = h.Target
+	binary.LittleEndian.PutUint32(b[3:], uint32(h.Damage))
+	binary.LittleEndian.PutUint32(b[7:], uint32(h.TargetHealth))
+	return b
+}
+
+func DecodeHit(b []byte) (Hit, error) {
+	if len(b) != 11 || b[0] != TypeHit {
+		return Hit{}, errBadMessage
+	}
+	return Hit{
+		Shooter:      b[1],
+		Target:       b[2],
+		Damage:       int32(binary.LittleEndian.Uint32(b[3:])),
+		TargetHealth: int32(binary.LittleEndian.Uint32(b[7:])),
+	}, nil
 }
 
 // --- DeltaSnapshot ---

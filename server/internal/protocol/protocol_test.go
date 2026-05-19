@@ -62,6 +62,20 @@ func TestEncodeDecodeSnapshotAck(t *testing.T) {
 	}
 }
 
+func TestEncodeDecodeShoot(t *testing.T) {
+	got, err := DecodeShoot(EncodeShoot(Shoot{Seq: 8, ViewTick: 100, AimX: 65536, AimY: -65536}))
+	if err != nil || got.Seq != 8 || got.ViewTick != 100 || got.AimX != 65536 || got.AimY != -65536 {
+		t.Fatalf("shoot round-trip: %+v err=%v", got, err)
+	}
+}
+
+func TestEncodeDecodeHit(t *testing.T) {
+	got, err := DecodeHit(EncodeHit(Hit{Shooter: 1, Target: 4, Damage: 25, TargetHealth: 75}))
+	if err != nil || got != (Hit{Shooter: 1, Target: 4, Damage: 25, TargetHealth: 75}) {
+		t.Fatalf("hit round-trip: %+v err=%v", got, err)
+	}
+}
+
 func TestEncodeDecodeDeltaSnapshot(t *testing.T) {
 	d := DeltaSnapshot{
 		Tick:         50,
