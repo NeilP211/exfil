@@ -76,6 +76,32 @@ func TestEncodeDecodeHit(t *testing.T) {
 	}
 }
 
+func TestEncodeDecodePickup(t *testing.T) {
+	got, err := DecodePickup(EncodePickup(Pickup{Seq: 12, ItemID: 7}))
+	if err != nil || got.Seq != 12 || got.ItemID != 7 {
+		t.Fatalf("pickup round-trip: %+v err=%v", got, err)
+	}
+}
+
+func TestEncodeDecodeLootState(t *testing.T) {
+	ls := LootState{Items: []LootEntry{
+		{ID: 1, Type: 2, PosX: 100, PosY: -50},
+		{ID: 9, Type: 1, PosX: 7, PosY: 8},
+	}}
+	got, err := DecodeLootState(EncodeLootState(ls))
+	if err != nil || len(got.Items) != 2 || got.Items[1] != ls.Items[1] {
+		t.Fatalf("loot-state round-trip: %+v err=%v", got, err)
+	}
+}
+
+func TestEncodeDecodeInventoryState(t *testing.T) {
+	is := InventoryState{Items: []uint8{1, 3, 3, 2}}
+	got, err := DecodeInventoryState(EncodeInventoryState(is))
+	if err != nil || len(got.Items) != 4 || got.Items[2] != 3 {
+		t.Fatalf("inventory-state round-trip: %+v err=%v", got, err)
+	}
+}
+
 func TestEncodeDecodeDeltaSnapshot(t *testing.T) {
 	d := DeltaSnapshot{
 		Tick:         50,

@@ -62,3 +62,18 @@ the tick the client was rendering when it fired (used to rewind the world);
 
 `[type:u8=0x22][shooter:u8][target:u8][damage:i32][target_health:i32]` — the
 server's authoritative outcome of a validated shot.
+
+## Pickup (0x13) — client -> server
+
+`[type:u8=0x13][seq:u32][item_id:u32]` — a request to pick up the loot item
+with the given id.
+
+## LootState (0x23) — server -> client
+
+`[type:u8=0x23][count:u8]` followed by `count` items, each
+`[id:u32][item_type:u8][pos_x:i32][pos_y:i32]` — the loot still on the ground.
+
+## InventoryState (0x24) — server -> client
+
+`[type:u8=0x24][count:u8]` followed by `count` × `[item_type:u8]` — the item
+types the receiving player currently holds.

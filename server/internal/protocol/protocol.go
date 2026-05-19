@@ -10,15 +10,18 @@ import (
 const ProtocolVersion uint8 = 1
 
 const (
-	TypeInvalid       uint8 = 0x00
-	TypeHello         uint8 = 0x01
-	TypeWelcome       uint8 = 0x02
-	TypeInput         uint8 = 0x10
-	TypeSnapshotAck   uint8 = 0x11
-	TypeShoot         uint8 = 0x12
-	TypeSnapshot      uint8 = 0x20
-	TypeDeltaSnapshot uint8 = 0x21
-	TypeHit           uint8 = 0x22
+	TypeInvalid        uint8 = 0x00
+	TypeHello          uint8 = 0x01
+	TypeWelcome        uint8 = 0x02
+	TypeInput          uint8 = 0x10
+	TypeSnapshotAck    uint8 = 0x11
+	TypeShoot          uint8 = 0x12
+	TypePickup         uint8 = 0x13
+	TypeSnapshot       uint8 = 0x20
+	TypeDeltaSnapshot  uint8 = 0x21
+	TypeHit            uint8 = 0x22
+	TypeLootState      uint8 = 0x23
+	TypeInventoryState uint8 = 0x24
 )
 
 var errBadMessage = errors.New("protocol: malformed message")
@@ -261,6 +264,110 @@ func EncodeDeltaSnapshot(d DeltaSnapshot) []byte {
 		off++
 	}
 	return b
+}
+
+// --- Pickup ---
+
+// Pickup is a client's request to take a loot item.
+type Pickup struct {
+	Seq    uint32
+	ItemID uint32
+}
+
+func EncodePickup(p Pickup) []byte {
+	b := make([]byte, 9)
+	b[0] = TypePickup
+	binary.LittleEndian.PutUint32(b[1:], p.Seq)
+	binary.LittleEndian.PutUint32(b[5:], p.ItemID)
+	return b
+}
+
+func DecodePickup(b []byte) (Pickup, error) {
+	if len(b) != 9 || b[0] != TypePickup {
+		return Pickup{}, errBadMessage
+	}
+	return Pickup{
+		Seq:    binary.LittleEndian.Uint32(b[1:]),
+		ItemID: binary.LittleEndian.Uint32(b[5:]),
+	}, nil
+}
+
+// --- LootState ---
+
+// LootEntry is one loot item on the ground.
+type LootEntry struct {
+	ID   uint32
+	Type uint8
+	PosX int32
+	PosY int32
+}
+
+// LootState lists all loot still on the ground.
+type LootState struct {
+	Items []LootEntry
+}
+
+func EncodeLootState(s LootState) []byte {
+	b := make([]byte, 2+13*len(s.Items))
+	b[0] = TypeLootState
+	b[1] = uint8(len(s.Items))
+	off := 2
+	for _, it := range s.Items {
+		binary.LittleEndian.PutUint32(b[off:], it.ID)
+		b[off+4] = it.Type
+		binary.LittleEndian.PutUint32(b[off+5:], uint32(it.PosX))
+		binary.LittleEndian.PutUint32(b[off+9:], uint32(it.PosY))
+		off += 13
+	}
+	return b
+}
+
+func DecodeLootState(b []byte) (LootState, error) {
+	if len(b) < 2 || b[0] != TypeLootState {
+		return LootState{}, errBadMessage
+	}
+	count := int(b[1])
+	if len(b) != 2+13*count {
+		return LootState{}, errBadMessage
+	}
+	s := LootState{Items: make([]LootEntry, count)}
+	off := 2
+	for i := 0; i < count; i++ {
+		s.Items[i] = LootEntry{
+			ID:   binary.LittleEndian.Uint32(b[off:]),
+			Type: b[off+4],
+			PosX: int32(binary.LittleEndian.Uint32(b[off+5:])),
+			PosY: int32(binary.LittleEndian.Uint32(b[off+9:])),
+		}
+		off += 13
+	}
+	return s, nil
+}
+
+// --- InventoryState ---
+
+// InventoryState lists the item types a player holds.
+type InventoryState struct {
+	Items []uint8
+}
+
+func EncodeInventoryState(s InventoryState) []byte {
+	b := make([]byte, 2+len(s.Items))
+	b[0] = TypeInventoryState
+	b[1] = uint8(len(s.Items))
+	copy(b[2:], s.Items)
+	return b
+}
+
+func DecodeInventoryState(b []byte) (InventoryState, error) {
+	if len(b) < 2 || b[0] != TypeInventoryState {
+		return InventoryState{}, errBadMessage
+	}
+	count := int(b[1])
+	if len(b) != 2+count {
+		return InventoryState{}, errBadMessage
+	}
+	return InventoryState{Items: append([]uint8(nil), b[2:]...)}, nil
 }
 
 func DecodeDeltaSnapshot(b []byte) (DeltaSnapshot, error) {
