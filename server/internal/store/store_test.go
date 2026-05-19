@@ -40,3 +40,57 @@ func TestOpenAppliesMigrations(t *testing.T) {
 		t.Fatalf("want 3 catalog items, got %d", n)
 	}
 }
+
+func TestStashRoundTrip(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+
+	if items, err := s.LoadStash(ctx, "neil"); err != nil || len(items) != 0 {
+		t.Fatalf("fresh stash should be empty: items=%v err=%v", items, err)
+	}
+	if err := s.AddToStash(ctx, "neil", []int16{1, 3, 3}); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	items, err := s.LoadStash(ctx, "neil")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if len(items) != 3 {
+		t.Fatalf("want 3 stashed items, got %d (%v)", len(items), items)
+	}
+}
+
+func TestStashIsPerPlayer(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	if err := s.AddToStash(ctx, "alice", []int16{1}); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	bob, err := s.LoadStash(ctx, "bob")
+	if err != nil || len(bob) != 0 {
+		t.Fatalf("bob's stash must be unaffected by alice: %v err=%v", bob, err)
+	}
+}
+
+func TestStashSurvivesReopen(t *testing.T) {
+	// Persistence must survive a server restart: write, close, reopen, read.
+	s := testStore(t)
+	ctx := context.Background()
+	if err := s.AddToStash(ctx, "carol", []int16{2, 2}); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	url := os.Getenv("EXFIL_DATABASE_URL")
+	if url == "" {
+		url = "postgres://exfil:exfil@localhost:5432/exfil?sslmode=disable"
+	}
+	s.Close() // simulate a server restart
+	reopened, err := Open(ctx, url)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer reopened.Close()
+	items, err := reopened.LoadStash(ctx, "carol")
+	if err != nil || len(items) != 2 {
+		t.Fatalf("stash did not survive reopen: items=%v err=%v", items, err)
+	}
+}
