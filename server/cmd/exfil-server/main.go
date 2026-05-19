@@ -10,6 +10,7 @@ import (
 
 	"github.com/NeilP211/exfil/server/internal/game"
 	"github.com/NeilP211/exfil/server/internal/hub"
+	"github.com/NeilP211/exfil/server/internal/metrics"
 	"github.com/NeilP211/exfil/server/internal/wsapi"
 )
 
@@ -30,6 +31,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.Handle("/ws", wsapi.NewHandler(h))
+	mux.Handle("/metrics", metrics.Handler())
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})

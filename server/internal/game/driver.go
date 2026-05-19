@@ -3,6 +3,8 @@ package game
 import (
 	"context"
 	"time"
+
+	"github.com/NeilP211/exfil/server/internal/metrics"
 )
 
 // TickInterval is the wall-clock duration of one 64Hz tick.
@@ -35,8 +37,10 @@ func (dr *Driver) Run(ctx context.Context) DriverStats {
 		}
 		dr.loop.Tick()
 		stats.Ticks++
+		metrics.TicksTotal.Inc()
 		if now.Sub(next) > TickInterval {
 			stats.Drops++
+			metrics.TickDropsTotal.Inc()
 			next = now.Add(TickInterval)
 		} else {
 			next = next.Add(TickInterval)
@@ -58,9 +62,11 @@ func (dr *Driver) RunFor(d time.Duration) DriverStats {
 		}
 		dr.loop.Tick()
 		stats.Ticks++
+		metrics.TicksTotal.Inc()
 		// If we fell a full interval behind, count a drop and resync.
 		if now.Sub(next) > TickInterval {
 			stats.Drops++
+			metrics.TickDropsTotal.Inc()
 			next = now.Add(TickInterval)
 		} else {
 			next = next.Add(TickInterval)

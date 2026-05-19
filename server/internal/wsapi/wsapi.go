@@ -13,6 +13,7 @@ import (
 	"github.com/NeilP211/exfil/server/internal/anticheat"
 	"github.com/NeilP211/exfil/server/internal/delta"
 	"github.com/NeilP211/exfil/server/internal/hub"
+	"github.com/NeilP211/exfil/server/internal/metrics"
 	"github.com/NeilP211/exfil/server/internal/protocol"
 	"github.com/NeilP211/exfil/server/internal/sim"
 )
@@ -136,8 +137,9 @@ func serve(ctx context.Context, conn *websocket.Conn, h *hub.Hub) {
 			snap := h.SnapshotFor(client)
 			world := snapshotToWorld(snap)
 			d := enc.Encode(&world, snap.AckSeq)
-			if err := conn.Write(ctx, websocket.MessageBinary,
-				protocol.EncodeDeltaSnapshot(d)); err != nil {
+			deltaMsg := protocol.EncodeDeltaSnapshot(d)
+			metrics.SnapshotBytes.Observe(float64(len(deltaMsg)))
+			if err := conn.Write(ctx, websocket.MessageBinary, deltaMsg); err != nil {
 				conn.Close(websocket.StatusInternalError, "write failed")
 				return
 			}

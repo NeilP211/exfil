@@ -3,6 +3,7 @@ package game
 import (
 	"github.com/NeilP211/exfil/server/internal/fixedp"
 	"github.com/NeilP211/exfil/server/internal/hit"
+	"github.com/NeilP211/exfil/server/internal/metrics"
 	"github.com/NeilP211/exfil/server/internal/protocol"
 	"github.com/NeilP211/exfil/server/internal/sim"
 )
@@ -60,6 +61,7 @@ func (l *Loop) ResolveShot(shooter int, s protocol.Shoot) (protocol.Hit, bool) {
 	if live.Health < 0 {
 		live.Health = 0
 	}
+	metrics.HitsTotal.Inc()
 	return protocol.Hit{
 		Shooter:      uint8(shooter),
 		Target:       uint8(bestTarget),
