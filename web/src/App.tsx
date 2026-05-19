@@ -6,13 +6,14 @@ import { Match } from "./Match";
 export function App() {
   const [stash] = useState<number[]>([]);
   const [inMatch, setInMatch] = useState(false);
+  const serverUrl = import.meta.env.VITE_EXFIL_SERVER ?? "ws://localhost:8080/ws";
   return (
     <div className="exfil-app">
       {!inMatch ? (
         <Lobby stash={stash} onQueue={() => setInMatch(true)} />
       ) : (
         <Match
-          serverUrl="ws://localhost:8080/ws"
+          serverUrl={serverUrl}
           interpTicks={6}
           onExit={() => setInMatch(false)}
         />
