@@ -8,9 +8,12 @@ pub const TYPE_WELCOME: u8 = 0x02;
 pub const TYPE_INPUT: u8 = 0x10;
 pub const TYPE_SNAPSHOT_ACK: u8 = 0x11;
 pub const TYPE_SHOOT: u8 = 0x12;
+pub const TYPE_PICKUP: u8 = 0x13;
 pub const TYPE_SNAPSHOT: u8 = 0x20;
 pub const TYPE_DELTA_SNAPSHOT: u8 = 0x21;
 pub const TYPE_HIT: u8 = 0x22;
+pub const TYPE_LOOT_STATE: u8 = 0x23;
+pub const TYPE_INVENTORY_STATE: u8 = 0x24;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct DecodeError;
@@ -263,6 +266,99 @@ pub fn decode_hit(b: &[u8]) -> Result<Hit, DecodeError> {
     })
 }
 
+// --- Pickup ---
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pickup {
+    pub seq: u32,
+    pub item_id: u32,
+}
+
+pub fn encode_pickup(p: Pickup) -> Vec<u8> {
+    let mut b = vec![TYPE_PICKUP];
+    b.extend_from_slice(&p.seq.to_le_bytes());
+    b.extend_from_slice(&p.item_id.to_le_bytes());
+    b
+}
+
+pub fn decode_pickup(b: &[u8]) -> Result<Pickup, DecodeError> {
+    if b.len() != 9 || b[0] != TYPE_PICKUP {
+        return Err(DecodeError);
+    }
+    Ok(Pickup { seq: rd_u32(b, 1), item_id: rd_u32(b, 5) })
+}
+
+// --- LootState ---
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LootEntry {
+    pub id: u32,
+    pub item_type: u8,
+    pub pos_x: i32,
+    pub pos_y: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LootState {
+    pub items: Vec<LootEntry>,
+}
+
+pub fn encode_loot_state(s: &LootState) -> Vec<u8> {
+    let mut b = vec![TYPE_LOOT_STATE, s.items.len() as u8];
+    for it in &s.items {
+        b.extend_from_slice(&it.id.to_le_bytes());
+        b.push(it.item_type);
+        b.extend_from_slice(&it.pos_x.to_le_bytes());
+        b.extend_from_slice(&it.pos_y.to_le_bytes());
+    }
+    b
+}
+
+pub fn decode_loot_state(b: &[u8]) -> Result<LootState, DecodeError> {
+    if b.len() < 2 || b[0] != TYPE_LOOT_STATE {
+        return Err(DecodeError);
+    }
+    let count = b[1] as usize;
+    if b.len() != 2 + 13 * count {
+        return Err(DecodeError);
+    }
+    let mut items = Vec::with_capacity(count);
+    for i in 0..count {
+        let off = 2 + 13 * i;
+        items.push(LootEntry {
+            id: rd_u32(b, off),
+            item_type: b[off + 4],
+            pos_x: rd_u32(b, off + 5) as i32,
+            pos_y: rd_u32(b, off + 9) as i32,
+        });
+    }
+    Ok(LootState { items })
+}
+
+// --- InventoryState ---
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InventoryState {
+    pub items: Vec<u8>,
+}
+
+pub fn encode_inventory_state(s: &InventoryState) -> Vec<u8> {
+    let mut b = vec![TYPE_INVENTORY_STATE, s.items.len() as u8];
+    b.extend_from_slice(&s.items);
+    b
+}
+
+pub fn decode_inventory_state(b: &[u8]) -> Result<InventoryState, DecodeError> {
+    if b.len() < 2 || b[0] != TYPE_INVENTORY_STATE {
+        return Err(DecodeError);
+    }
+    let count = b[1] as usize;
+    if b.len() != 2 + count {
+        return Err(DecodeError);
+    }
+    Ok(InventoryState { items: b[2..].to_vec() })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,5 +419,28 @@ mod tests {
     fn hit_round_trip() {
         let h = Hit { shooter: 1, target: 4, damage: 25, target_health: 75 };
         assert_eq!(decode_hit(&encode_hit(h)).unwrap(), h);
+    }
+
+    #[test]
+    fn pickup_round_trip() {
+        let p = Pickup { seq: 12, item_id: 7 };
+        assert_eq!(decode_pickup(&encode_pickup(p)).unwrap(), p);
+    }
+
+    #[test]
+    fn loot_state_round_trip() {
+        let ls = LootState {
+            items: vec![
+                LootEntry { id: 1, item_type: 2, pos_x: 100, pos_y: -50 },
+                LootEntry { id: 9, item_type: 1, pos_x: 7, pos_y: 8 },
+            ],
+        };
+        assert_eq!(decode_loot_state(&encode_loot_state(&ls)).unwrap(), ls);
+    }
+
+    #[test]
+    fn inventory_state_round_trip() {
+        let is = InventoryState { items: vec![1, 3, 3, 2] };
+        assert_eq!(decode_inventory_state(&encode_inventory_state(&is)).unwrap(), is);
     }
 }
