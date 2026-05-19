@@ -15,6 +15,10 @@ jobs:
           components: clippy
       - run: cargo build --workspace
       - run: cargo test --workspace
+      - name: Verify sim corpus is up to date
+        run: |
+          cargo run -p exfil-sim --bin gen_corpus > protocol/corpus/sim_trace.json
+          git diff --exit-code protocol/corpus/sim_trace.json
       - run: cargo clippy --workspace -- -D warnings
 
   go:
@@ -27,3 +31,7 @@ jobs:
       - run: cd server && go build ./...
       - run: cd server && go vet ./...
       - run: cd server && go test ./...
+      - name: Verify protocol corpus is up to date
+        run: |
+          cd server && go run ./cmd/gen-protocol-corpus > ../protocol/corpus/messages.json
+          git diff --exit-code protocol/corpus/messages.json
