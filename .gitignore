@@ -6,3 +6,7 @@ node_modules
 .env
 *.log
 client/pkg
+
+# build artifacts
+server/harness
+*.tsbuildinfo
