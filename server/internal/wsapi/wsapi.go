@@ -112,6 +112,7 @@ func serve(ctx context.Context, conn *websocket.Conn, h *hub.Hub) {
 						_ = conn.Write(ctx, websocket.MessageBinary,
 							protocol.EncodeHit(hit))
 					}
+					h.ResolveScavShot(client.Slot, sh)
 				}
 			case protocol.TypePickup:
 				if pk, err := protocol.DecodePickup(m); err == nil {
@@ -159,8 +160,24 @@ func serve(ctx context.Context, conn *websocket.Conn, h *hub.Hub) {
 				conn.Close(websocket.StatusInternalError, "write failed")
 				return
 			}
+			scavMsg := protocol.EncodeScavState(scavStateOf(h))
+			if err := conn.Write(ctx, websocket.MessageBinary, scavMsg); err != nil {
+				conn.Close(websocket.StatusInternalError, "write failed")
+				return
+			}
 		}
 	}
+}
+
+// scavStateOf builds the living-scav message from the hub.
+func scavStateOf(h *hub.Hub) protocol.ScavState {
+	var ss protocol.ScavState
+	for _, s := range h.ScavList() {
+		ss.Scavs = append(ss.Scavs, protocol.ScavEntry{
+			ID: s.ID, PosX: int32(s.PosX), PosY: int32(s.PosY), Health: s.Health,
+		})
+	}
+	return ss
 }
 
 // lootStateOf builds the ground-loot message from the hub.

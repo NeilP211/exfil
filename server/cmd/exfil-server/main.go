@@ -29,6 +29,20 @@ func main() {
 	defer stop()
 	go driver.Run(ctx)
 
+	// Tick the server-side AI scavs at 64Hz against the live world.
+	go func() {
+		t := time.NewTicker(time.Second / 64)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				h.TickScavs()
+			}
+		}
+	}()
+
 	mux := http.NewServeMux()
 	mux.Handle("/ws", wsapi.NewHandler(h))
 	mux.Handle("/metrics", metrics.Handler())

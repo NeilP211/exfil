@@ -10,6 +10,7 @@ import (
 	"github.com/NeilP211/exfil/server/internal/interest"
 	"github.com/NeilP211/exfil/server/internal/loot"
 	"github.com/NeilP211/exfil/server/internal/protocol"
+	"github.com/NeilP211/exfil/server/internal/scav"
 	"github.com/NeilP211/exfil/server/internal/sim"
 )
 
@@ -27,6 +28,7 @@ type Hub struct {
 	field       *loot.LootField
 	inventories [sim.MaxPlayers]*loot.Inventory
 	outcomes    [sim.MaxPlayers]Outcome
+	scavs       *scav.Field
 }
 
 func NewHub(loop *game.Loop) *Hub {
@@ -34,11 +36,22 @@ func NewHub(loop *game.Loop) *Hub {
 		loop:  loop,
 		slots: NewSlots(),
 		field: loot.NewLootField(gamemap.LootSpawns()),
+		scavs: scav.NewField(defaultScavSpawns(), 0x5CA0),
 	}
 	for i := range h.inventories {
 		h.inventories[i] = loot.NewInventory(loot.InventoryCapacity)
 	}
 	return h
+}
+
+// defaultScavSpawns places a few scavs around the map.
+func defaultScavSpawns() []scav.Spawn {
+	return []scav.Spawn{
+		{PosX: fixedp.FromInt(30), PosY: fixedp.FromInt(30)},
+		{PosX: fixedp.FromInt(70), PosY: fixedp.FromInt(30)},
+		{PosX: fixedp.FromInt(30), PosY: fixedp.FromInt(70)},
+		{PosX: fixedp.FromInt(70), PosY: fixedp.FromInt(70)},
+	}
 }
 
 // Loop exposes the underlying game loop (used by the driver and tests).
@@ -142,4 +155,49 @@ func (h *Hub) SeedLootForTest(t loot.ItemType, x, y int32) uint32 {
 		{Type: t, PosX: fixedp.FromInt(x), PosY: fixedp.FromInt(y)},
 	})
 	return h.field.Active()[0].ID
+}
+
+// TickScavs advances the scav AI one tick against the live world and applies
+// scav melee damage to players.
+func (h *Hub) TickScavs() {
+	w := h.loop.World()
+	var players []scav.PlayerPos
+	for slot := 0; slot < sim.MaxPlayers; slot++ {
+		p := w.Players[slot]
+		if p.Occupied {
+			players = append(players, scav.PlayerPos{
+				Slot: slot, X: p.PosX, Y: p.PosY, Alive: p.Health > 0,
+			})
+		}
+	}
+	h.mu.Lock()
+	attacks := h.scavs.Update(players)
+	h.mu.Unlock()
+	for _, a := range attacks {
+		h.loop.DamagePlayer(a.Slot, a.Damage)
+	}
+}
+
+// ScavList returns the living scavs (for broadcasting).
+func (h *Hub) ScavList() []scav.Scav {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.scavs.Alive()
+}
+
+// ResolveScavShot damages the nearest scav along a shot's ray. The shot's
+// origin is the shooter's current position.
+func (h *Hub) ResolveScavShot(shooterSlot int, s protocol.Shoot) {
+	w := h.loop.World()
+	sp := w.Players[shooterSlot]
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.scavs.ResolveShot(sp.PosX, sp.PosY, fixedp.Fixed(s.AimX), fixedp.Fixed(s.AimY), fixedp.FromInt(60))
+}
+
+// SeedScavForTest replaces the scav field with one scav at (x,y). Test only.
+func (h *Hub) SeedScavForTest(x, y int32) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.scavs = scav.NewField([]scav.Spawn{{PosX: fixedp.FromInt(x), PosY: fixedp.FromInt(y)}}, 1)
 }
