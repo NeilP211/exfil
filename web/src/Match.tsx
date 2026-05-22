@@ -189,58 +189,9 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
       });
       connRef.current = conn;
 
-      // ---- mouse listeners (attached to the canvas container) ----
-      const container = canvasContainerRef.current;
-      if (container) {
-        const onMouseMove = (e: MouseEvent) => {
-          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-          mousePxRef.current = {
-            x: e.clientX - rect.left,
-            y: e.clientY - rect.top,
-          };
-        };
-
-        const onMouseDown = (e: MouseEvent) => {
-          if (e.button !== 0) return; // left-click only
-          const gc = gameClientRef.current;
-          const c = connRef.current;
-          if (!gc || !c) return;
-
-          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-          const px = e.clientX - rect.left;
-          const py = e.clientY - rect.top;
-          const mx = pixelToWorld(px, CANVAS_SIZE);
-          const my = pixelToWorld(py, CANVAS_SIZE);
-
-          const localX = gc.local_x();
-          const localY = gc.local_y();
-          const dx = mx - localX;
-          const dy = my - localY;
-
-          // Encode direction in Q16.16 (server normalises the vector).
-          const aimX = Math.round(dx * FIXED_ONE);
-          const aimY = Math.round(dy * FIXED_ONE);
-          c.sendShoot(gc.latest_tick(), aimX, aimY);
-
-          // Visual tracer from the player toward the aim point.
-          tracersRef.current.push({
-            fromX: localX,
-            fromY: localY,
-            toX: mx,
-            toY: my,
-            age: 0,
-          });
-        };
-
-        container.addEventListener("mousemove", onMouseMove);
-        container.addEventListener("mousedown", onMouseDown);
-
-        // Store cleanup on the container so we can remove later.
-        (container as HTMLDivElement & { _cleanup?: () => void })._cleanup = () => {
-          container.removeEventListener("mousemove", onMouseMove);
-          container.removeEventListener("mousedown", onMouseDown);
-        };
-      }
+      // Canvas mouse listeners (aim + shoot) are attached in a separate effect
+      // keyed on the "playing" status — at this point in startup the canvas
+      // container is not mounted yet, so its ref would be null here.
 
       // 3. Input loop ~16 ms.
       inputIntervalId = setInterval(() => {
@@ -340,10 +291,6 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
       window.removeEventListener("keyup", onKeyUp);
       if (inputIntervalId !== null) clearInterval(inputIntervalId);
       if (rafId !== null) cancelAnimationFrame(rafId);
-      const container = canvasContainerRef.current;
-      if (container) {
-        (container as HTMLDivElement & { _cleanup?: () => void })._cleanup?.();
-      }
       if (hitNoteTimerRef.current !== null) clearTimeout(hitNoteTimerRef.current);
       connRef.current?.close();
       connRef.current = null;
@@ -352,6 +299,48 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverUrl, interpTicks]);
+
+  // Attach the canvas aim/shoot mouse listeners once the match is playing, so
+  // the canvas container actually exists when we wire them.
+  useEffect(() => {
+    if (status !== "playing") return;
+    const container = canvasContainerRef.current;
+    if (!container) return;
+
+    const onMouseMove = (e: MouseEvent) => {
+      const rect = container.getBoundingClientRect();
+      mousePxRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    };
+
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0) return; // left-click only
+      const gc = gameClientRef.current;
+      const c = connRef.current;
+      if (!gc || !c) return;
+
+      const rect = container.getBoundingClientRect();
+      const mx = pixelToWorld(e.clientX - rect.left, CANVAS_SIZE);
+      const my = pixelToWorld(e.clientY - rect.top, CANVAS_SIZE);
+
+      const localX = gc.local_x();
+      const localY = gc.local_y();
+
+      // Encode the aim direction in Q16.16 (the server normalises it).
+      const aimX = Math.round((mx - localX) * FIXED_ONE);
+      const aimY = Math.round((my - localY) * FIXED_ONE);
+      c.sendShoot(gc.latest_tick(), aimX, aimY);
+
+      // Visual tracer from the player toward the aim point.
+      tracersRef.current.push({ fromX: localX, fromY: localY, toX: mx, toY: my, age: 0 });
+    };
+
+    container.addEventListener("mousemove", onMouseMove);
+    container.addEventListener("mousedown", onMouseDown);
+    return () => {
+      container.removeEventListener("mousemove", onMouseMove);
+      container.removeEventListener("mousedown", onMouseDown);
+    };
+  }, [status]);
 
   if (status === "loading" || status === "connecting") {
     return (
