@@ -70,3 +70,16 @@ func TestLoopReplayIsDeterministic(t *testing.T) {
 		}
 	}
 }
+
+func TestLoopDamagePlayer(t *testing.T) {
+	loop := NewLoop()
+	loop.AddPlayer(0)
+	loop.DamagePlayer(0, 30)
+	if loop.World().Players[0].Health != 70 {
+		t.Fatalf("want 70 hp, got %d", loop.World().Players[0].Health)
+	}
+	loop.DamagePlayer(0, 1000)
+	if loop.World().Players[0].Health != 0 {
+		t.Fatal("health must clamp at 0")
+	}
+}

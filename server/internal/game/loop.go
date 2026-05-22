@@ -77,6 +77,17 @@ func (l *Loop) AckSeq(slot int) uint32 {
 	return l.queues[slot].LatestSeq()
 }
 
+// DamagePlayer subtracts health from a player, clamped at zero.
+func (l *Loop) DamagePlayer(slot int, dmg int32) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	p := &l.world.Players[slot]
+	p.Health -= dmg
+	if p.Health < 0 {
+		p.Health = 0
+	}
+}
+
 // SetPosForTest places a player at whole-unit coordinates. Test support only.
 func (l *Loop) SetPosForTest(slot int, x, y int32) {
 	l.mu.Lock()
