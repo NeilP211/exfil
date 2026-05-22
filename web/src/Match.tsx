@@ -100,9 +100,9 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
   // Imperative handle to the active renderer (for screen→world aim mapping).
   const gameViewRef = useRef<GameViewHandle>(null);
 
-  // Active render backend; toggled at runtime with the V key. Task 1 keeps the
-  // 2D renderer as the default.
-  const [renderMode, setRenderMode] = useState<RendererMode>("2d");
+  // Active render backend; toggled at runtime with the V key. Defaults to the
+  // tilted-isometric 3D renderer, with the Canvas2D view as a fallback.
+  const [renderMode, setRenderMode] = useState<RendererMode>("3d");
 
   // Show a transient hit notification for 1.5 s.
   const showHit = useCallback((note: string) => {
