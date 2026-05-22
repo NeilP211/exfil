@@ -19,8 +19,8 @@ import { Diagnostics } from "./components/Diagnostics";
 import { Scoreboard } from "./components/Scoreboard";
 import { Stash } from "./components/Stash";
 import { nearestLoot, pixelToWorld } from "./gameHelpers";
-import type { RenderState } from "./renderer";
-import type { LootEntry } from "./protocol";
+import { EXTRACTION_ZONES, pointInZone, TRACER_LIFETIME, type RenderState, type ScavView, type Tracer } from "./renderer";
+import type { LootEntry, ScavEntry } from "./protocol";
 
 const MAX_SLOTS = 8; // must cover any server slot index
 const CANVAS_SIZE = 600;
@@ -46,7 +46,13 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
     localY: 50,
     remotes: [],
     loot: [],
+    scavs: [],
+    aim: null,
+    tracers: [],
   });
+
+  // True while the local player stands in an extraction zone.
+  const [inExtract, setInExtract] = useState(false);
 
   const [diagState, setDiagState] = useState<DiagState>({
     pingMs: 0,
@@ -73,6 +79,8 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
   const localSlotRef = useRef<number>(-1);
   const occupiedSlotsRef = useRef<Set<number>>(new Set());
   const lootRef = useRef<LootEntry[]>([]);
+  const scavsRef = useRef<ScavEntry[]>([]);
+  const tracersRef = useRef<Tracer[]>([]);
   const diagTrackerRef = useRef<DiagnosticsTracker>(new DiagnosticsTracker());
 
   // Per-slot health map; updated by onSnapshot.
@@ -171,6 +179,9 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
         onInventory(items) {
           if (!destroyed) setInventory(items);
         },
+        onScavs(scavs) {
+          scavsRef.current = scavs;
+        },
         onClose() {
           if (!destroyed) setStatus("disconnected");
         },
@@ -209,6 +220,15 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
           const aimX = Math.round(dx * FIXED_ONE);
           const aimY = Math.round(dy * FIXED_ONE);
           c.sendShoot(gc.latest_tick(), aimX, aimY);
+
+          // Visual tracer from the player toward the aim point.
+          tracersRef.current.push({
+            fromX: localX,
+            fromY: localY,
+            toX: mx,
+            toY: my,
+            age: 0,
+          });
         };
 
         container.addEventListener("mousemove", onMouseMove);
@@ -258,12 +278,42 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
           const now = performance.now();
           const diagT = diagTrackerRef.current;
 
+          const localX = gc.local_x();
+          const localY = gc.local_y();
+
+          // Living scavs, converted from raw Q16.16 to world units.
+          const scavs: ScavView[] = scavsRef.current.map((sc) => ({
+            x: sc.posX / FIXED_ONE,
+            y: sc.posY / FIXED_ONE,
+            alive: sc.health > 0,
+          }));
+
+          // Aim point in world units from the tracked mouse pixel position.
+          const aim = {
+            x: pixelToWorld(mousePxRef.current.x, CANVAS_SIZE),
+            y: pixelToWorld(mousePxRef.current.y, CANVAS_SIZE),
+          };
+
+          // Age tracers and drop expired ones.
+          const tracers = tracersRef.current
+            .map((t) => ({ ...t, age: t.age + 1 }))
+            .filter((t) => t.age < TRACER_LIFETIME);
+          tracersRef.current = tracers;
+
+          // Objective banner when standing in an open extraction zone.
+          setInExtract(
+            EXTRACTION_ZONES.some((z) => pointInZone(localX, localY, z)),
+          );
+
           setRenderState({
             size: CANVAS_SIZE,
-            localX: gc.local_x(),
-            localY: gc.local_y(),
+            localX,
+            localY,
             remotes,
             loot: lootRef.current,
+            scavs,
+            aim,
+            tracers,
           });
 
           setDiagState({
@@ -328,6 +378,27 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
         style={{ position: "relative", flexShrink: 0, cursor: "crosshair" }}
       >
         <GameView state={renderState} />
+        {inExtract && (
+          <div
+            style={{
+              position: "absolute",
+              top: 16,
+              left: "50%",
+              transform: "translateX(-50%)",
+              background: "rgba(74,216,138,0.9)",
+              color: "#06121f",
+              padding: "4px 12px",
+              borderRadius: 4,
+              fontFamily: "ui-monospace, monospace",
+              fontSize: "0.85rem",
+              fontWeight: 600,
+              pointerEvents: "none",
+              whiteSpace: "nowrap",
+            }}
+          >
+            Standing in EXTRACT — hold position
+          </div>
+        )}
         <Diagnostics
           pingMs={diagState.pingMs}
           tickRate={64}

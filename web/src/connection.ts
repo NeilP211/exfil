@@ -6,6 +6,7 @@ import {
   decodeHit,
   decodeInventoryState,
   decodeLootState,
+  decodeScavState,
   decodeWelcome,
   encodeHello,
   encodeInput,
@@ -17,10 +18,12 @@ import {
   TYPE_HIT,
   TYPE_INVENTORY_STATE,
   TYPE_LOOT_STATE,
+  TYPE_SCAV_STATE,
   TYPE_WELCOME,
   type DeltaSnapshot,
   type Hit,
   type LootEntry,
+  type ScavEntry,
 } from "./protocol";
 
 /** One Q16.16 whole unit. */
@@ -37,6 +40,7 @@ export interface GameHandlers {
   onHit: (hit: Hit) => void;
   onLoot: (items: LootEntry[]) => void;
   onInventory: (items: number[]) => void;
+  onScavs: (scavs: ScavEntry[]) => void;
   onClose: () => void;
 }
 
@@ -73,6 +77,9 @@ export class GameConnection {
         break;
       case TYPE_INVENTORY_STATE:
         this.handlers.onInventory(decodeInventoryState(frame));
+        break;
+      case TYPE_SCAV_STATE:
+        this.handlers.onScavs(decodeScavState(frame));
         break;
     }
   }

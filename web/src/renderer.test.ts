@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { worldToScreen, ARENA_UNITS } from "./renderer";
+import {
+  worldToScreen,
+  zoneCenter,
+  pointInZone,
+  ARENA_UNITS,
+  EXTRACTION_ZONES,
+} from "./renderer";
 
 describe("renderer geometry", () => {
   it("maps the arena origin to the canvas origin", () => {
@@ -15,5 +21,20 @@ describe("renderer geometry", () => {
       x: 400,
       y: 400,
     });
+  });
+});
+
+describe("extraction zones", () => {
+  it("computes a zone centre", () => {
+    expect(zoneCenter([44, 2, 56, 8])).toEqual({ x: 50, y: 5 });
+  });
+
+  it("detects a point inside a zone", () => {
+    expect(pointInZone(50, 5, EXTRACTION_ZONES[0])).toBe(true);
+  });
+
+  it("detects a point outside a zone", () => {
+    expect(pointInZone(50, 50, EXTRACTION_ZONES[0])).toBe(false);
+    expect(pointInZone(0, 0, EXTRACTION_ZONES[1])).toBe(false);
   });
 });

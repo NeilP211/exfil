@@ -13,6 +13,15 @@ const WALLS: [number, number, number, number][] = [
   [40, 68, 60, 72],
 ];
 
+/**
+ * Extraction zones in whole units [minX, minY, maxX, maxY], from the server's
+ * gamemap: north and south. Stand in one to extract.
+ */
+export const EXTRACTION_ZONES: [number, number, number, number][] = [
+  [44, 2, 56, 8], // north
+  [44, 92, 56, 98], // south
+];
+
 export interface ScreenPoint {
   x: number;
   y: number;
@@ -24,12 +33,45 @@ export function worldToScreen(wx: number, wy: number, size: number): ScreenPoint
   return { x: wx * scale, y: wy * scale };
 }
 
+/** The world-unit centre of a zone given as [minX, minY, maxX, maxY]. */
+export function zoneCenter(
+  zone: [number, number, number, number],
+): { x: number; y: number } {
+  return { x: (zone[0] + zone[2]) / 2, y: (zone[1] + zone[3]) / 2 };
+}
+
+/** True if (wx, wy) world-unit point lies inside the given zone. */
+export function pointInZone(
+  wx: number,
+  wy: number,
+  zone: [number, number, number, number],
+): boolean {
+  return wx >= zone[0] && wx <= zone[2] && wy >= zone[1] && wy <= zone[3];
+}
+
+export interface ScavView {
+  x: number;
+  y: number;
+  alive: boolean;
+}
+
+export interface Tracer {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  age: number; // frames since fired
+}
+
 export interface RenderState {
   size: number;
   localX: number;
   localY: number;
   remotes: { x: number; y: number; alive: boolean }[];
   loot: LootEntry[];
+  scavs: ScavView[];
+  aim: { x: number; y: number } | null;
+  tracers: Tracer[];
 }
 
 const LOOT_COLORS: Record<number, string> = {
@@ -43,6 +85,24 @@ export function render(ctx: CanvasRenderingContext2D, s: RenderState) {
   const { size } = s;
   ctx.fillStyle = "#14171c";
   ctx.fillRect(0, 0, size, size);
+
+  // Extraction zones (drawn under everything else).
+  for (const zone of EXTRACTION_ZONES) {
+    const a = worldToScreen(zone[0], zone[1], size);
+    const b = worldToScreen(zone[2], zone[3], size);
+    ctx.fillStyle = "rgba(74,216,138,0.18)";
+    ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
+    ctx.strokeStyle = "rgba(74,216,138,0.7)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+    const c = zoneCenter(zone);
+    const cp = worldToScreen(c.x, c.y, size);
+    ctx.fillStyle = "rgba(74,216,138,0.9)";
+    ctx.font = "10px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("EXTRACT", cp.x, cp.y);
+  }
 
   // Walls.
   ctx.fillStyle = "#3a4250";
@@ -59,6 +119,12 @@ export function render(ctx: CanvasRenderingContext2D, s: RenderState) {
     ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
   }
 
+  // Scavs (orange AI bots).
+  for (const sc of s.scavs) {
+    if (!sc.alive) continue;
+    dot(ctx, worldToScreen(sc.x, sc.y, size), "#e08a2a");
+  }
+
   // Remote players.
   for (const r of s.remotes) {
     if (!r.alive) continue;
@@ -67,7 +133,56 @@ export function render(ctx: CanvasRenderingContext2D, s: RenderState) {
   }
 
   // Local player.
-  dot(ctx, worldToScreen(s.localX, s.localY, size), "#4a9ce0");
+  const localP = worldToScreen(s.localX, s.localY, size);
+
+  // Aim line from the local player toward the mouse, plus a crosshair.
+  if (s.aim) {
+    const aimP = worldToScreen(s.aim.x, s.aim.y, size);
+    ctx.strokeStyle = "rgba(216,221,230,0.25)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(localP.x, localP.y);
+    ctx.lineTo(aimP.x, aimP.y);
+    ctx.stroke();
+    crosshair(ctx, aimP);
+  }
+
+  // Shot tracers (fade out as they age).
+  for (const t of s.tracers) {
+    const alpha = Math.max(0, 1 - t.age / TRACER_LIFETIME);
+    if (alpha <= 0) continue;
+    const a = worldToScreen(t.fromX, t.fromY, size);
+    const b = worldToScreen(t.toX, t.toY, size);
+    ctx.strokeStyle = `rgba(255,236,150,${alpha})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  }
+
+  // Local player (drawn last so it sits on top).
+  dot(ctx, localP, "#4a9ce0");
+}
+
+/** Frames over which a shot tracer fades to nothing. */
+export const TRACER_LIFETIME = 12;
+
+function crosshair(ctx: CanvasRenderingContext2D, p: ScreenPoint) {
+  ctx.strokeStyle = "rgba(216,221,230,0.85)";
+  ctx.lineWidth = 1;
+  const r = 7;
+  const gap = 2;
+  ctx.beginPath();
+  ctx.moveTo(p.x - r, p.y);
+  ctx.lineTo(p.x - gap, p.y);
+  ctx.moveTo(p.x + gap, p.y);
+  ctx.lineTo(p.x + r, p.y);
+  ctx.moveTo(p.x, p.y - r);
+  ctx.lineTo(p.x, p.y - gap);
+  ctx.moveTo(p.x, p.y + gap);
+  ctx.lineTo(p.x, p.y + r);
+  ctx.stroke();
 }
 
 function dot(ctx: CanvasRenderingContext2D, p: ScreenPoint, color: string) {

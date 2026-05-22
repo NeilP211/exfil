@@ -5,6 +5,7 @@ import {
   encodeSnapshotAck,
   decodeWelcome,
   decodeDeltaSnapshot,
+  decodeScavState,
   messageType,
   TYPE_DELTA_SNAPSHOT,
 } from "./protocol";
@@ -48,5 +49,20 @@ describe("protocol", () => {
 
   it("reads the message type byte", () => {
     expect(messageType(new Uint8Array([0x21, 0]))).toBe(TYPE_DELTA_SNAPSHOT);
+  });
+
+  it("decodes a ScavState with two scavs", () => {
+    // type=0x25, count=2, then per scav: id u32, posX i32, posY i32, health i32 (LE).
+    // scav 1: id=1, posX=100, posY=-50, health=50
+    // scav 2: id=4, posX=7,   posY=8,   health=25
+    const buf = new Uint8Array([
+      0x25, 2,
+      1, 0, 0, 0, 100, 0, 0, 0, 0xce, 0xff, 0xff, 0xff, 50, 0, 0, 0,
+      4, 0, 0, 0, 7, 0, 0, 0, 8, 0, 0, 0, 25, 0, 0, 0,
+    ]);
+    const scavs = decodeScavState(buf);
+    expect(scavs).toHaveLength(2);
+    expect(scavs[0]).toEqual({ id: 1, posX: 100, posY: -50, health: 50 });
+    expect(scavs[1]).toEqual({ id: 4, posX: 7, posY: 8, health: 25 });
   });
 });

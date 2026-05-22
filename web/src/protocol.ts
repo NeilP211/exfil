@@ -10,6 +10,7 @@ export const TYPE_DELTA_SNAPSHOT = 0x21;
 export const TYPE_HIT = 0x22;
 export const TYPE_LOOT_STATE = 0x23;
 export const TYPE_INVENTORY_STATE = 0x24;
+export const TYPE_SCAV_STATE = 0x25;
 
 export const PROTOCOL_VERSION = 1;
 
@@ -161,4 +162,32 @@ export function decodeLootState(frame: Uint8Array): LootEntry[] {
 export function decodeInventoryState(frame: Uint8Array): number[] {
   const count = frame[1];
   return Array.from(frame.slice(2, 2 + count));
+}
+
+export interface ScavEntry {
+  id: number;
+  posX: number;
+  posY: number;
+  health: number;
+}
+
+/**
+ * Decode a ScavState frame:
+ * `[0x25][count]` then `count` × `[id u32][posX i32][posY i32][health i32]`,
+ * 16 bytes each, little-endian.
+ */
+export function decodeScavState(frame: Uint8Array): ScavEntry[] {
+  const dv = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
+  const count = frame[1];
+  const scavs: ScavEntry[] = [];
+  for (let i = 0; i < count; i++) {
+    const o = 2 + 16 * i;
+    scavs.push({
+      id: dv.getUint32(o, true),
+      posX: dv.getInt32(o + 4, true),
+      posY: dv.getInt32(o + 8, true),
+      health: dv.getInt32(o + 12, true),
+    });
+  }
+  return scavs;
 }
