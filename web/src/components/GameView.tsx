@@ -1,23 +1,55 @@
-import { useEffect, useRef } from "react";
-import { render, type RenderState } from "../renderer";
+import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import type { RenderState } from "../renderer";
+import { Renderer2D } from "../render/renderer2d";
+import { Renderer3D } from "../render/renderer3d";
+import type { GameRenderer, RendererMode } from "../render/types";
 
-/** GameView owns the canvas and paints whatever RenderState the match loop
- * hands it each animation frame. */
-export function GameView({ state }: { state: RenderState }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const stateRef = useRef(state);
-  stateRef.current = state;
-
-  useEffect(() => {
-    let raf = 0;
-    const draw = () => {
-      const ctx = canvasRef.current?.getContext("2d");
-      if (ctx) render(ctx, stateRef.current);
-      raf = requestAnimationFrame(draw);
-    };
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
-  }, []);
-
-  return <canvas ref={canvasRef} width={state.size} height={state.size} className="game-canvas" />;
+export interface GameViewHandle {
+  /** Map a canvas-relative pixel to world ground coords (or null). */
+  screenToWorld(px: number, py: number): { x: number; y: number } | null;
 }
+
+interface GameViewProps {
+  state: RenderState;
+  mode: RendererMode;
+}
+
+/** GameView hosts the canvas and the active renderer, drives the render loop,
+ * and exposes screen→world mapping so the match loop can aim correctly in
+ * either mode. */
+export const GameView = forwardRef<GameViewHandle, GameViewProps>(
+  function GameView({ state, mode }, ref) {
+    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const rendererRef = useRef<GameRenderer | null>(null);
+    const stateRef = useRef(state);
+    stateRef.current = state;
+
+    useImperativeHandle(ref, () => ({
+      screenToWorld: (px, py) => rendererRef.current?.screenToWorld(px, py) ?? null,
+    }), []);
+
+    useEffect(() => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const renderer: GameRenderer =
+        mode === "3d" ? new Renderer3D(canvas) : new Renderer2D(canvas);
+      renderer.resize(stateRef.current.size);
+      rendererRef.current = renderer;
+
+      let raf = 0;
+      const loop = () => {
+        renderer.render(stateRef.current);
+        raf = requestAnimationFrame(loop);
+      };
+      raf = requestAnimationFrame(loop);
+
+      return () => {
+        cancelAnimationFrame(raf);
+        renderer.dispose();
+        rendererRef.current = null;
+      };
+    }, [mode]);
+
+    return <canvas ref={canvasRef} className="game-canvas" />;
+  },
+);

@@ -14,13 +14,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GameConnection, FIXED_ONE } from "./connection";
 import { DiagnosticsTracker } from "./diagnostics";
-import { GameView } from "./components/GameView";
+import { GameView, type GameViewHandle } from "./components/GameView";
 import { Hud } from "./components/Hud";
 import { Diagnostics } from "./components/Diagnostics";
 import { Scoreboard } from "./components/Scoreboard";
 import { Stash } from "./components/Stash";
-import { nearestLoot, pixelToWorld } from "./gameHelpers";
+import { nearestLoot } from "./gameHelpers";
 import { EXTRACTION_ZONES, pointInZone, TRACER_LIFETIME, type RenderState, type ScavView, type Tracer } from "./renderer";
+import type { RendererMode } from "./render/types";
 import type { LootEntry, ScavEntry } from "./protocol";
 
 const MAX_SLOTS = 8; // must cover any server slot index
@@ -96,6 +97,13 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
   // Canvas ref for attaching mouse listeners.
   const canvasContainerRef = useRef<HTMLDivElement>(null);
 
+  // Imperative handle to the active renderer (for screen→world aim mapping).
+  const gameViewRef = useRef<GameViewHandle>(null);
+
+  // Active render backend; toggled at runtime with the V key. Task 1 keeps the
+  // 2D renderer as the default.
+  const [renderMode, setRenderMode] = useState<RendererMode>("2d");
+
   // Show a transient hit notification for 1.5 s.
   const showHit = useCallback((note: string) => {
     setHitNote(note);
@@ -111,6 +119,12 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
     // ---- key listeners ----
     const onKeyDown = (e: KeyboardEvent) => {
       keysRef.current.add(e.code);
+
+      // Toggle between the 2D and 3D renderers on V.
+      if (e.code === "KeyV") {
+        setRenderMode((m) => (m === "2d" ? "3d" : "2d"));
+        return;
+      }
 
       // Pickup on E or F.
       if (e.code === "KeyE" || e.code === "KeyF") {
@@ -240,11 +254,13 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
             alive: sc.health > 0,
           }));
 
-          // Aim point in world units from the tracked mouse pixel position.
-          const aim = {
-            x: pixelToWorld(mousePxRef.current.x, CANVAS_SIZE),
-            y: pixelToWorld(mousePxRef.current.y, CANVAS_SIZE),
-          };
+          // Aim point in world units, mapped from the tracked mouse pixel by
+          // the active renderer (a ground raycast in 3D, the linear map in 2D).
+          const aimWorld = gameViewRef.current?.screenToWorld(
+            mousePxRef.current.x,
+            mousePxRef.current.y,
+          );
+          const aim = aimWorld ?? null;
 
           // Age tracers and drop expired ones.
           const tracers = tracersRef.current
@@ -319,19 +335,22 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
       if (!gc || !c) return;
 
       const rect = container.getBoundingClientRect();
-      const mx = pixelToWorld(e.clientX - rect.left, CANVAS_SIZE);
-      const my = pixelToWorld(e.clientY - rect.top, CANVAS_SIZE);
+      // Map the click to a world-ground point via the active renderer (a ground
+      // raycast in 3D, the linear pixel map in 2D). Null means the click missed
+      // the ground (only possible in 3D); ignore the shot in that case.
+      const world = gameViewRef.current?.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+      if (!world) return;
 
       const localX = gc.local_x();
       const localY = gc.local_y();
 
       // Encode the aim direction in Q16.16 (the server normalises it).
-      const aimX = Math.round((mx - localX) * FIXED_ONE);
-      const aimY = Math.round((my - localY) * FIXED_ONE);
+      const aimX = Math.round((world.x - localX) * FIXED_ONE);
+      const aimY = Math.round((world.y - localY) * FIXED_ONE);
       c.sendShoot(gc.latest_tick(), aimX, aimY);
 
       // Visual tracer from the player toward the aim point.
-      tracersRef.current.push({ fromX: localX, fromY: localY, toX: mx, toY: my, age: 0 });
+      tracersRef.current.push({ fromX: localX, fromY: localY, toX: world.x, toY: world.y, age: 0 });
     };
 
     container.addEventListener("mousemove", onMouseMove);
@@ -367,7 +386,7 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
         ref={canvasContainerRef}
         style={{ position: "relative", flexShrink: 0, cursor: "crosshair" }}
       >
-        <GameView state={renderState} />
+        <GameView ref={gameViewRef} state={renderState} mode={renderMode} />
         {inExtract && (
           <div
             style={{
