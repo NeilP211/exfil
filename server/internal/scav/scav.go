@@ -13,10 +13,11 @@ import (
 const (
 	ScavMaxHealth  = 50
 	scavDamage     = 6
-	attackCooldown = 24 // ticks between attacks (~0.4s at 64Hz)
-	aggroRadius    = 22 // whole units
-	attackRadius   = 2  // whole units
+	attackCooldown = 24  // ticks between attacks (~0.4s at 64Hz)
+	aggroRadius    = 22  // whole units
+	attackRadius   = 2   // whole units
 	shotRange      = 60
+	respawnDelay   = 320 // ticks a dead scav waits before reviving (~5s at 64Hz)
 )
 
 var (
@@ -50,6 +51,9 @@ type Scav struct {
 	PosY     fixedp.Fixed
 	Health   int32
 	cooldown int
+	spawnX   fixedp.Fixed
+	spawnY   fixedp.Fixed
+	respawn  int // ticks remaining until this dead scav revives
 }
 
 // Field is all the scavs in a match.
@@ -64,6 +68,7 @@ func NewField(spawns []Spawn, seed uint64) *Field {
 	for i, s := range spawns {
 		fld.scavs = append(fld.scavs, Scav{
 			ID: uint32(i + 1), PosX: s.PosX, PosY: s.PosY, Health: ScavMaxHealth,
+			spawnX: s.PosX, spawnY: s.PosY,
 		})
 	}
 	return fld
@@ -87,6 +92,15 @@ func (fld *Field) Update(players []PlayerPos) []Attack {
 	for i := range fld.scavs {
 		s := &fld.scavs[i]
 		if s.Health <= 0 {
+			// Dead: count down, then revive at the original spawn point.
+			if s.respawn > 0 {
+				s.respawn--
+				if s.respawn == 0 {
+					s.Health = ScavMaxHealth
+					s.PosX, s.PosY = s.spawnX, s.spawnY
+					s.cooldown = 0
+				}
+			}
 			continue
 		}
 		if s.cooldown > 0 {
@@ -137,6 +151,9 @@ func (fld *Field) ResolveShot(ox, oy, dx, dy, maxRange fixedp.Fixed) (uint32, bo
 	}
 	s := &fld.scavs[best]
 	s.Health -= 25
+	if s.Health <= 0 {
+		s.respawn = respawnDelay // schedule a revive
+	}
 	return s.ID, s.Health <= 0, true
 }
 

@@ -50,6 +50,9 @@ export const GameView = forwardRef<GameViewHandle, GameViewProps>(
       };
     }, [mode]);
 
-    return <canvas ref={canvasRef} className="game-canvas" />;
+    // key={mode} remounts the canvas on a renderer switch, so each renderer
+    // gets a fresh element — a canvas that has held a WebGL context cannot
+    // later return a 2D context (and vice-versa).
+    return <canvas key={mode} ref={canvasRef} className="game-canvas" />;
   },
 );

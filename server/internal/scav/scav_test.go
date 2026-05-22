@@ -68,3 +68,29 @@ func TestScavShotKillsScav(t *testing.T) {
 		t.Fatal("a killed scav must leave the alive set")
 	}
 }
+
+func TestScavRespawnsAfterDelay(t *testing.T) {
+	fld := NewField([]Spawn{{PosX: f(60), PosY: f(50)}}, 1)
+	id := fld.Alive()[0].ID
+	// Kill it (50 hp, 25 per shot → 2 hits).
+	for i := 0; i < 2; i++ {
+		fld.ResolveShot(f(50), f(50), f(1), f(0), f(60))
+	}
+	if len(fld.Alive()) != 0 {
+		t.Fatal("scav should be dead after two hits")
+	}
+	// Tick out the respawn delay (no players → it just counts down).
+	for i := 0; i < respawnDelay; i++ {
+		fld.Update(nil)
+	}
+	alive := fld.Alive()
+	if len(alive) != 1 {
+		t.Fatalf("scav should have respawned, got %d alive", len(alive))
+	}
+	if alive[0].ID != id || alive[0].Health != ScavMaxHealth {
+		t.Fatalf("respawned scav should be full health with same id, got %+v", alive[0])
+	}
+	if alive[0].PosX != f(60) || alive[0].PosY != f(50) {
+		t.Fatalf("respawned scav should be at its spawn, got (%d,%d)", alive[0].PosX.ToInt(), alive[0].PosY.ToInt())
+	}
+}
