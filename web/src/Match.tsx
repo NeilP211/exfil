@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { GameConnection, FIXED_ONE } from "./connection";
 import { DiagnosticsTracker } from "./diagnostics";
 import { GameView } from "./components/GameView";
+import { Hud } from "./components/Hud";
 import { Diagnostics } from "./components/Diagnostics";
 import { Scoreboard } from "./components/Scoreboard";
 import { Stash } from "./components/Stash";
@@ -432,6 +433,7 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
         >
           Exit
         </button>
+        <Hud />
       </div>
 
       {/* Sidebar */}
