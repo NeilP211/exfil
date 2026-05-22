@@ -22,6 +22,7 @@ const (
 	TypeHit            uint8 = 0x22
 	TypeLootState      uint8 = 0x23
 	TypeInventoryState uint8 = 0x24
+	TypeScavState      uint8 = 0x25
 )
 
 var errBadMessage = errors.New("protocol: malformed message")
@@ -406,4 +407,56 @@ func DecodeDeltaSnapshot(b []byte) (DeltaSnapshot, error) {
 		o++
 	}
 	return d, nil
+}
+
+// --- ScavState ---
+
+// ScavEntry is one living AI scav.
+type ScavEntry struct {
+	ID     uint32
+	PosX   int32
+	PosY   int32
+	Health int32
+}
+
+// ScavState lists the living scavs.
+type ScavState struct {
+	Scavs []ScavEntry
+}
+
+func EncodeScavState(s ScavState) []byte {
+	b := make([]byte, 2+16*len(s.Scavs))
+	b[0] = TypeScavState
+	b[1] = uint8(len(s.Scavs))
+	off := 2
+	for _, e := range s.Scavs {
+		binary.LittleEndian.PutUint32(b[off:], e.ID)
+		binary.LittleEndian.PutUint32(b[off+4:], uint32(e.PosX))
+		binary.LittleEndian.PutUint32(b[off+8:], uint32(e.PosY))
+		binary.LittleEndian.PutUint32(b[off+12:], uint32(e.Health))
+		off += 16
+	}
+	return b
+}
+
+func DecodeScavState(b []byte) (ScavState, error) {
+	if len(b) < 2 || b[0] != TypeScavState {
+		return ScavState{}, errBadMessage
+	}
+	count := int(b[1])
+	if len(b) != 2+16*count {
+		return ScavState{}, errBadMessage
+	}
+	s := ScavState{Scavs: make([]ScavEntry, count)}
+	off := 2
+	for i := 0; i < count; i++ {
+		s.Scavs[i] = ScavEntry{
+			ID:     binary.LittleEndian.Uint32(b[off:]),
+			PosX:   int32(binary.LittleEndian.Uint32(b[off+4:])),
+			PosY:   int32(binary.LittleEndian.Uint32(b[off+8:])),
+			Health: int32(binary.LittleEndian.Uint32(b[off+12:])),
+		}
+		off += 16
+	}
+	return s, nil
 }

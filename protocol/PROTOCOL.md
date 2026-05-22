@@ -77,3 +77,8 @@ with the given id.
 
 `[type:u8=0x24][count:u8]` followed by `count` × `[item_type:u8]` — the item
 types the receiving player currently holds.
+
+## ScavState (0x25) — server -> client
+
+`[type:u8=0x25][count:u8]` followed by `count` × `[id:u32][pos_x:i32]
+[pos_y:i32][health:i32]` — the living AI scavs.

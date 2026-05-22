@@ -124,3 +124,14 @@ func TestEncodeDecodeDeltaSnapshot(t *testing.T) {
 		t.Fatalf("removed wrong: %+v", got.Removed)
 	}
 }
+
+func TestEncodeDecodeScavState(t *testing.T) {
+	ss := ScavState{Scavs: []ScavEntry{
+		{ID: 1, PosX: 100, PosY: -50, Health: 50},
+		{ID: 4, PosX: 7, PosY: 8, Health: 25},
+	}}
+	got, err := DecodeScavState(EncodeScavState(ss))
+	if err != nil || len(got.Scavs) != 2 || got.Scavs[1] != ss.Scavs[1] {
+		t.Fatalf("scav-state round-trip: %+v err=%v", got, err)
+	}
+}
