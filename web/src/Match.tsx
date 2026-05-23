@@ -84,6 +84,10 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
   const [hitNote, setHitNote] = useState<string | null>(null);
   const hitNoteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Kill feed: recent eliminations, newest last; entries fade out by age.
+  const [killFeed, setKillFeed] = useState<{ key: number; text: string; born: number }[]>([]);
+  const killCounterRef = useRef(0);
+
   // Refs hold mutable game state without causing re-renders on every tick.
   const gameClientRef = useRef<import("../../client/pkg/exfil_client.js").GameClient | null>(null);
   const connRef = useRef<GameConnection | null>(null);
@@ -379,6 +383,19 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
           const shots = shotQueueRef.current;
           shotQueueRef.current = [];
 
+          // Kill feed entries for any deaths this frame.
+          if (deathEvents.length > 0) {
+            const adds = deathEvents.map((d) => ({
+              key: killCounterRef.current++,
+              text:
+                d.kind === "scav" ? "Scav eliminated"
+                : d.kind === "enemy" ? "Enemy down"
+                : "You were eliminated",
+              born: now,
+            }));
+            setKillFeed((prev) => [...prev, ...adds].slice(-6));
+          }
+
           setRenderState({
             size: CANVAS_SIZE,
             localX,
@@ -473,6 +490,14 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
     };
   }, [status]);
 
+  // Age out kill-feed entries after a few seconds.
+  useEffect(() => {
+    const id = setInterval(() => {
+      setKillFeed((prev) => prev.filter((e) => performance.now() - e.born < 4000));
+    }, 1000);
+    return () => clearInterval(id);
+  }, []);
+
   if (status === "loading" || status === "connecting") {
     return (
       <div className="screen" style={{ position: "relative" }}>
@@ -553,6 +578,41 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
         >
           Exit
         </button>
+        {killFeed.length > 0 && (
+          <div
+            style={{
+              position: "absolute",
+              top: 48,
+              right: 8,
+              display: "flex",
+              flexDirection: "column",
+              gap: 4,
+              alignItems: "flex-end",
+              pointerEvents: "none",
+            }}
+          >
+            {killFeed.map((e) => {
+              const isLocal = e.text.startsWith("You");
+              return (
+                <div
+                  key={e.key}
+                  style={{
+                    background: "rgba(8,10,16,0.72)",
+                    color: isLocal ? "#ff6a6a" : "#ff6ad5",
+                    border: `1px solid ${isLocal ? "rgba(255,80,80,0.5)" : "rgba(255,46,160,0.5)"}`,
+                    padding: "2px 8px",
+                    borderRadius: 3,
+                    fontFamily: "ui-monospace, monospace",
+                    fontSize: "0.78rem",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {e.text}
+                </div>
+              );
+            })}
+          </div>
+        )}
         <Hud />
       </div>
 

@@ -42,6 +42,7 @@ interface Entry {
  */
 export class ActorPool {
   private entries = new Map<string, Entry>();
+  private dead = new Set<string>(); // ids known dead, so we don't re-spawn corpses
   private capsuleGeo = new THREE.CylinderGeometry(ACTOR_RADIUS, ACTOR_RADIUS, ACTOR_HEIGHT, 16);
   private noseGeo = new THREE.SphereGeometry(0.42, 10, 10);
   private barGeo = new THREE.PlaneGeometry(BAR_WIDTH, BAR_HEIGHT);
@@ -85,6 +86,18 @@ export class ActorPool {
 
     for (const a of actors) {
       incoming.add(a.id);
+
+      // Dead but still listed (e.g. a downed player the server keeps in the
+      // snapshot): dissolve it once, then keep it gone until it returns alive.
+      if (!a.alive) {
+        if (this.dead.has(a.id)) continue;
+        const existing = this.entries.get(a.id);
+        if (existing && existing.dying <= 0) existing.dying = DISSOLVE_TIME;
+        this.dead.add(a.id);
+        continue;
+      }
+      this.dead.delete(a.id);
+
       let e = this.entries.get(a.id);
       if (!e) {
         e = this.create(a);

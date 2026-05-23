@@ -7,6 +7,7 @@ import { buildNeonWorld, COLORS } from "./three/scene";
 import { ActorPool } from "./three/actors";
 import { TracerPool } from "./three/tracers";
 import { ParticlePool } from "./three/particles";
+import { DamageNumberPool } from "./three/damageNumbers";
 
 // Loot crate colours keyed by itemType (neon palette).
 const LOOT_COLORS: Record<number, number> = {
@@ -32,6 +33,7 @@ export class Renderer3D implements GameRenderer {
   private actors: ActorPool;
   private tracers: TracerPool;
   private particles: ParticlePool;
+  private damageNumbers: DamageNumberPool;
   private prevPos = new Map<string, { x: number; y: number }>();
 
   // Loot crates + aim marker stay as simple inline pools.
@@ -48,6 +50,7 @@ export class Renderer3D implements GameRenderer {
     this.actors = new ActorPool(this.scene);
     this.tracers = new TracerPool(this.scene);
     this.particles = new ParticlePool(this.scene);
+    this.damageNumbers = new DamageNumberPool(this.scene);
 
     this.aimMarker = new THREE.Mesh(
       new THREE.TorusGeometry(1.6, 0.22, 8, 24),
@@ -88,6 +91,9 @@ export class Renderer3D implements GameRenderer {
       this.particles.emit("spark", shot.toX, shot.toY);
     }
     for (const d of state.deathEvents) this.particles.emit("death", d.x, d.y);
+    for (const d of state.damageEvents) {
+      this.damageNumbers.spawn(d.x, d.y, d.amount, d.targetKind === "local");
+    }
 
     // Movement dust: an occasional puff under actors that are moving.
     for (const a of state.actors) {
@@ -104,6 +110,7 @@ export class Renderer3D implements GameRenderer {
 
     this.tracers.update(dt);
     this.particles.update(dt);
+    this.damageNumbers.update(dt);
     this.updateLootAndAim(state);
 
     this.postfx.render();
@@ -156,6 +163,7 @@ export class Renderer3D implements GameRenderer {
     this.actors.dispose();
     this.tracers.dispose();
     this.particles.dispose();
+    this.damageNumbers.dispose();
     this.postfx.dispose();
     this.renderer.dispose();
     this.scene.traverse((obj) => {
