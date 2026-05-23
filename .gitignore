@@ -10,3 +10,7 @@ client/pkg
 # build artifacts
 server/harness
 *.tsbuildinfo
+
+# brainstorming visual companion + verify screenshots
+.superpowers/
+.verify-shots/
