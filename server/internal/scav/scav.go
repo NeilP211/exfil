@@ -4,6 +4,8 @@
 package scav
 
 import (
+	"math"
+
 	"github.com/NeilP211/exfil/server/internal/fixedp"
 	"github.com/NeilP211/exfil/server/internal/hit"
 	"github.com/NeilP211/exfil/server/internal/sim"
@@ -13,10 +15,12 @@ import (
 const (
 	ScavMaxHealth  = 50
 	scavDamage     = 6
-	attackCooldown = 24  // ticks between attacks (~0.4s at 64Hz)
-	aggroRadius    = 22  // whole units
-	attackRadius   = 2   // whole units
-	shotRange      = 60
+	scavShotDamage = 8
+	attackCooldown = 24  // ticks between melee attacks (~0.4s at 64Hz)
+	fireCooldown   = 40  // ticks between ranged shots (~0.6s at 64Hz)
+	aggroRadius    = 40  // whole units — acquire/engage range
+	attackRadius   = 2   // whole units — melee range
+	shotRange      = 55  // whole units — max range a scav will fire
 	respawnDelay   = 320 // ticks a dead scav waits before reviving (~5s at 64Hz)
 )
 
@@ -38,10 +42,18 @@ type PlayerPos struct {
 	Alive bool
 }
 
-// Attack is a scav hitting a player this tick.
+// Attack is a scav hitting a player this tick (melee or ranged damage).
 type Attack struct {
 	Slot   int
 	Damage int32
+}
+
+// Shot is a ranged shot a scav fired this tick, in world units. Carried to the
+// clients so they can draw a tracer and muzzle flash.
+type Shot struct {
+	FromX, FromY fixedp.Fixed
+	ToX, ToY     fixedp.Fixed
+	TargetSlot   int
 }
 
 // Scav is one AI bot.
@@ -50,7 +62,9 @@ type Scav struct {
 	PosX     fixedp.Fixed
 	PosY     fixedp.Fixed
 	Health   int32
-	cooldown int
+	Heading  uint8 // facing, quantized 0..255 (↦ 0..2π)
+	cooldown int   // melee cooldown
+	fireCD   int   // ranged-shot cooldown
 	spawnX   fixedp.Fixed
 	spawnY   fixedp.Fixed
 	respawn  int // ticks remaining until this dead scav revives
@@ -86,9 +100,11 @@ func (fld *Field) Alive() []Scav {
 }
 
 // Update advances every scav one tick against the given player positions,
-// returning any attacks that landed this tick.
-func (fld *Field) Update(players []PlayerPos) []Attack {
+// returning the attacks (melee or ranged damage) and the ranged shots fired
+// this tick.
+func (fld *Field) Update(players []PlayerPos) ([]Attack, []Shot) {
 	var attacks []Attack
+	var shots []Shot
 	for i := range fld.scavs {
 		s := &fld.scavs[i]
 		if s.Health <= 0 {
@@ -99,6 +115,7 @@ func (fld *Field) Update(players []PlayerPos) []Attack {
 					s.Health = ScavMaxHealth
 					s.PosX, s.PosY = s.spawnX, s.spawnY
 					s.cooldown = 0
+					s.fireCD = 0
 				}
 			}
 			continue
@@ -106,24 +123,78 @@ func (fld *Field) Update(players []PlayerPos) []Attack {
 		if s.cooldown > 0 {
 			s.cooldown--
 		}
+		if s.fireCD > 0 {
+			s.fireCD--
+		}
+
 		target, ok := fld.nearestPlayer(s, players)
-		if ok {
-			dx := target.X.Sub(s.PosX)
-			dy := target.Y.Sub(s.PosY)
-			if absUnits(dx) <= attackRadius && absUnits(dy) <= attackRadius {
-				if s.cooldown == 0 {
-					attacks = append(attacks, Attack{Slot: target.Slot, Damage: scavDamage})
-					s.cooldown = attackCooldown
-				}
-			} else {
-				fld.step(s, signStep(dx), signStep(dy))
-			}
-		} else {
+		if !ok {
 			// Wander: a random cardinal/diagonal nudge.
-			fld.step(s, fld.randAxis(), fld.randAxis())
+			sx, sy := fld.randAxis(), fld.randAxis()
+			fld.step(s, sx, sy)
+			s.Heading = quantizeHeading(sx, sy)
+			continue
+		}
+
+		dx := target.X.Sub(s.PosX)
+		dy := target.Y.Sub(s.PosY)
+		s.Heading = quantizeHeading(dx, dy)
+
+		if absUnits(dx) <= attackRadius && absUnits(dy) <= attackRadius {
+			// Point-blank: melee.
+			if s.cooldown == 0 {
+				attacks = append(attacks, Attack{Slot: target.Slot, Damage: scavDamage})
+				s.cooldown = attackCooldown
+			}
+			continue
+		}
+
+		// In aggro but not point-blank: fire if in range, off cooldown, and the
+		// line to the target is unobstructed. Either way, keep advancing.
+		if withinShotRange(dx, dy) && s.fireCD == 0 &&
+			lineOfSight(s.PosX, s.PosY, target.X, target.Y) {
+			shots = append(shots, Shot{
+				FromX: s.PosX, FromY: s.PosY,
+				ToX: target.X, ToY: target.Y, TargetSlot: target.Slot,
+			})
+			attacks = append(attacks, Attack{Slot: target.Slot, Damage: scavShotDamage})
+			s.fireCD = fireCooldown
+		}
+		fld.step(s, signStep(dx), signStep(dy))
+	}
+	return attacks, shots
+}
+
+// withinShotRange reports whether a target offset is within firing range.
+func withinShotRange(dx, dy fixedp.Fixed) bool {
+	x := int64(dx.ToInt())
+	y := int64(dy.ToInt())
+	return x*x+y*y <= int64(shotRange)*int64(shotRange)
+}
+
+// lineOfSight reports whether the segment from (ox,oy) to (tx,ty) is clear of
+// walls, sampled at ~1-unit steps.
+func lineOfSight(ox, oy, tx, ty fixedp.Fixed) bool {
+	dx := tx.Sub(ox)
+	dy := ty.Sub(oy)
+	steps := int(fixedp.Sqrt(dx.Mul(dx).Add(dy.Mul(dy))).ToInt())
+	for i := 1; i < steps; i++ {
+		frac := fixedp.FromInt(int32(i)).Div(fixedp.FromInt(int32(steps)))
+		if sim.PointInWall(ox.Add(dx.Mul(frac)), oy.Add(dy.Mul(frac))) {
+			return false
 		}
 	}
-	return attacks
+	return true
+}
+
+// quantizeHeading maps a direction vector to a 0..255 facing byte. The raw
+// fixed-point values keep their ratio, so atan2 on them is fine.
+func quantizeHeading(dx, dy fixedp.Fixed) uint8 {
+	a := math.Atan2(float64(int32(dy)), float64(int32(dx)))
+	if a < 0 {
+		a += 2 * math.Pi
+	}
+	return uint8(a / (2 * math.Pi) * 256)
 }
 
 // ResolveShot damages the nearest scav along a ray; returns the scav id, whether

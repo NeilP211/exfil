@@ -59,6 +59,10 @@ func serve(ctx context.Context, conn *websocket.Conn, h *hub.Hub) {
 
 	enc := delta.NewEncoder()
 
+	// Per-connection cursor into the hub's scav-shot log; start at the current
+	// head so this client only receives shots fired after it connected.
+	_, sentShots := h.ShotsSince(1 << 62)
+
 	now := time.Now()
 	// A legitimate client sends ~64 inputs/s; allow generous headroom.
 	inputBucket := anticheat.NewBucket(192, 192, now)
@@ -165,6 +169,15 @@ func serve(ctx context.Context, conn *websocket.Conn, h *hub.Hub) {
 				conn.Close(websocket.StatusInternalError, "write failed")
 				return
 			}
+			shots, next := h.ShotsSince(sentShots)
+			sentShots = next
+			if len(shots) > 0 {
+				shotMsg := protocol.EncodeShotEvents(protocol.ShotEvents{Shots: shots})
+				if err := conn.Write(ctx, websocket.MessageBinary, shotMsg); err != nil {
+					conn.Close(websocket.StatusInternalError, "write failed")
+					return
+				}
+			}
 		}
 	}
 }
@@ -175,6 +188,7 @@ func scavStateOf(h *hub.Hub) protocol.ScavState {
 	for _, s := range h.ScavList() {
 		ss.Scavs = append(ss.Scavs, protocol.ScavEntry{
 			ID: s.ID, PosX: int32(s.PosX), PosY: int32(s.PosY), Health: s.Health,
+			Heading: s.Heading,
 		})
 	}
 	return ss

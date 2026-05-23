@@ -38,8 +38,11 @@ func TestScavAttacksAdjacentPlayer(t *testing.T) {
 	fld := NewField([]Spawn{{PosX: f(50), PosY: f(50)}}, 1)
 	players := []PlayerPos{{Slot: 2, X: f(51), Y: f(50), Alive: true}}
 	var totalDmg int32
+	var shotCount int
 	for i := 0; i < 64; i++ {
-		for _, atk := range fld.Update(players) {
+		attacks, shots := fld.Update(players)
+		shotCount += len(shots)
+		for _, atk := range attacks {
 			if atk.Slot != 2 {
 				t.Fatalf("attack targeted wrong slot: %d", atk.Slot)
 			}
@@ -48,6 +51,48 @@ func TestScavAttacksAdjacentPlayer(t *testing.T) {
 	}
 	if totalDmg == 0 {
 		t.Fatal("an adjacent player should be attacked")
+	}
+	if shotCount != 0 {
+		t.Fatalf("a point-blank scav should melee, not fire ranged shots; got %d", shotCount)
+	}
+}
+
+func TestScavShootsPlayerInRangeWithLineOfSight(t *testing.T) {
+	fld := NewField([]Spawn{{PosX: f(50), PosY: f(50)}}, 1)
+	// Player 15u away on +y, beyond melee, within shot range, clear line.
+	players := []PlayerPos{{Slot: 3, X: f(50), Y: f(65), Alive: true}}
+	var shotCount, shotDmg int32
+	for i := 0; i < 16; i++ {
+		attacks, shots := fld.Update(players)
+		for _, s := range shots {
+			if s.TargetSlot != 3 {
+				t.Fatalf("shot targeted wrong slot: %d", s.TargetSlot)
+			}
+			shotCount++
+		}
+		for _, a := range attacks {
+			shotDmg += a.Damage
+		}
+	}
+	if shotCount == 0 {
+		t.Fatal("a scav with a clear line should fire at a player in range")
+	}
+	if shotDmg == 0 {
+		t.Fatal("ranged shots should damage the target")
+	}
+}
+
+func TestScavHoldsFireThroughWall(t *testing.T) {
+	// Wall [20,20,25,60] sits between this scav and the player.
+	fld := NewField([]Spawn{{PosX: f(15), PosY: f(40)}}, 1)
+	players := []PlayerPos{{Slot: 0, X: f(40), Y: f(40), Alive: true}}
+	var shotCount int
+	for i := 0; i < 64; i++ {
+		_, shots := fld.Update(players)
+		shotCount += len(shots)
+	}
+	if shotCount != 0 {
+		t.Fatalf("a scav with no line of sight must not fire; got %d shots", shotCount)
 	}
 }
 

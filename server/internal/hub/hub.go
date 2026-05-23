@@ -20,6 +20,9 @@ var ErrGameFull = errors.New("hub: game full")
 // Client identifies one connected player by its slot.
 type Client struct{ Slot int }
 
+// maxShotLog bounds the retained scav-shot history (broadcast to clients).
+const maxShotLog = 256
+
 // Hub owns the slot allocator and mediates access to one game Loop.
 type Hub struct {
 	mu          sync.Mutex
@@ -29,6 +32,12 @@ type Hub struct {
 	inventories [sim.MaxPlayers]*loot.Inventory
 	outcomes    [sim.MaxPlayers]Outcome
 	scavs       *scav.Field
+
+	// shotLog is a rolling buffer of scav shots fired, broadcast to clients so
+	// they can draw tracers. shotBase is the global index of shotLog[0]; each
+	// connection reads forward from its own cursor via ShotsSince.
+	shotLog  []protocol.ShotEvent
+	shotBase int
 }
 
 func NewHub(loop *game.Loop) *Hub {
@@ -171,11 +180,53 @@ func (h *Hub) TickScavs() {
 		}
 	}
 	h.mu.Lock()
-	attacks := h.scavs.Update(players)
+	attacks, shots := h.scavs.Update(players)
 	h.mu.Unlock()
 	for _, a := range attacks {
 		h.loop.DamagePlayer(a.Slot, a.Damage)
 	}
+	if len(shots) > 0 {
+		evs := make([]protocol.ShotEvent, len(shots))
+		for i, s := range shots {
+			evs[i] = protocol.ShotEvent{
+				FromX:       int32(s.FromX),
+				FromY:       int32(s.FromY),
+				ToX:         int32(s.ToX),
+				ToY:         int32(s.ToY),
+				ShooterKind: protocol.ShooterScav,
+			}
+		}
+		h.appendScavShots(evs)
+	}
+}
+
+// appendScavShots adds newly fired scav shots to the rolling broadcast log,
+// trimming the oldest beyond maxShotLog.
+func (h *Hub) appendScavShots(evs []protocol.ShotEvent) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.shotLog = append(h.shotLog, evs...)
+	if over := len(h.shotLog) - maxShotLog; over > 0 {
+		h.shotLog = append(h.shotLog[:0], h.shotLog[over:]...)
+		h.shotBase += over
+	}
+}
+
+// ShotsSince returns the shots with global index >= idx and the next index a
+// caller should pass on its following query. A connection advances its own
+// cursor with the returned index so each shot reaches it exactly once.
+func (h *Hub) ShotsSince(idx int) ([]protocol.ShotEvent, int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	next := h.shotBase + len(h.shotLog)
+	start := idx - h.shotBase
+	if start < 0 {
+		start = 0
+	}
+	if start > len(h.shotLog) {
+		start = len(h.shotLog)
+	}
+	return append([]protocol.ShotEvent(nil), h.shotLog[start:]...), next
 }
 
 // ScavList returns the living scavs (for broadcasting).
