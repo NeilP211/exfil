@@ -6,6 +6,7 @@ import {
   decodeWelcome,
   decodeDeltaSnapshot,
   decodeScavState,
+  decodeShotEvents,
   messageType,
   TYPE_DELTA_SNAPSHOT,
 } from "./protocol";
@@ -52,17 +53,29 @@ describe("protocol", () => {
   });
 
   it("decodes a ScavState with two scavs", () => {
-    // type=0x25, count=2, then per scav: id u32, posX i32, posY i32, health i32 (LE).
-    // scav 1: id=1, posX=100, posY=-50, health=50
-    // scav 2: id=4, posX=7,   posY=8,   health=25
+    // type=0x25, count=2, then per scav (17 bytes):
+    //   id u32, posX i32, posY i32, health i32, heading u8 (LE).
+    // scav 1: id=1, posX=100, posY=-50, health=50, heading=0
+    // scav 2: id=4, posX=7,   posY=8,   health=25, heading=200
     const buf = new Uint8Array([
       0x25, 2,
-      1, 0, 0, 0, 100, 0, 0, 0, 0xce, 0xff, 0xff, 0xff, 50, 0, 0, 0,
-      4, 0, 0, 0, 7, 0, 0, 0, 8, 0, 0, 0, 25, 0, 0, 0,
+      1, 0, 0, 0, 100, 0, 0, 0, 0xce, 0xff, 0xff, 0xff, 50, 0, 0, 0, 0,
+      4, 0, 0, 0, 7, 0, 0, 0, 8, 0, 0, 0, 25, 0, 0, 0, 200,
     ]);
     const scavs = decodeScavState(buf);
     expect(scavs).toHaveLength(2);
-    expect(scavs[0]).toEqual({ id: 1, posX: 100, posY: -50, health: 50 });
-    expect(scavs[1]).toEqual({ id: 4, posX: 7, posY: 8, health: 25 });
+    expect(scavs[0]).toEqual({ id: 1, posX: 100, posY: -50, health: 50, heading: 0 });
+    expect(scavs[1]).toEqual({ id: 4, posX: 7, posY: 8, health: 25, heading: 200 });
+  });
+
+  it("decodes a ShotEvents frame", () => {
+    // type=0x26, count=1, then [fromX=10, fromY=20, toX=30, toY=-40, kind=1] (LE).
+    const buf = new Uint8Array([
+      0x26, 1,
+      10, 0, 0, 0, 20, 0, 0, 0, 30, 0, 0, 0, 0xd8, 0xff, 0xff, 0xff, 1,
+    ]);
+    const shots = decodeShotEvents(buf);
+    expect(shots).toHaveLength(1);
+    expect(shots[0]).toEqual({ fromX: 10, fromY: 20, toX: 30, toY: -40, shooterKind: 1 });
   });
 });
