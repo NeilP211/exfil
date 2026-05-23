@@ -63,6 +63,50 @@ export interface Tracer {
   age: number; // frames since fired
 }
 
+/** Max health used to scale health bars. */
+export const PLAYER_MAX_HEALTH = 100;
+export const SCAV_MAX_HEALTH = 50; // mirrors server scav.ScavMaxHealth
+
+export type ActorKind = "local" | "enemy" | "scav";
+
+/** One actor (player or scav) for the 3D renderer, with facing + health. */
+export interface ActorView {
+  id: string; // stable key: "local", "enemy:<slot>", "scav:<id>"
+  kind: ActorKind;
+  x: number;
+  y: number;
+  heading: number; // radians; facing direction
+  health: number;
+  maxHealth: number;
+  alive: boolean;
+}
+
+/** A shot fired this frame, in world units, tagged by who fired it. */
+export interface ShotView {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  kind: "player" | "scav";
+}
+
+/** A damage application detected this frame (for hit flash + damage numbers). */
+export interface DamageEvent {
+  id: string;
+  x: number;
+  y: number;
+  amount: number;
+  targetKind: ActorKind;
+}
+
+/** An actor death detected this frame (for dissolve + particles + kill feed). */
+export interface DeathEvent {
+  id: string;
+  kind: ActorKind;
+  x: number;
+  y: number;
+}
+
 export interface RenderState {
   size: number;
   localX: number;
@@ -72,6 +116,12 @@ export interface RenderState {
   scavs: ScavView[];
   aim: { x: number; y: number } | null;
   tracers: Tracer[];
+  // Actor-centric view + transient effect channels consumed by the 3D renderer.
+  // (The 2D renderer ignores these and uses the fields above.)
+  actors: ActorView[];
+  shots: ShotView[];
+  damageEvents: DamageEvent[];
+  deathEvents: DeathEvent[];
 }
 
 const LOOT_COLORS: Record<number, string> = {

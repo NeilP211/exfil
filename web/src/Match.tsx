@@ -20,9 +20,14 @@ import { Diagnostics } from "./components/Diagnostics";
 import { Scoreboard } from "./components/Scoreboard";
 import { Stash } from "./components/Stash";
 import { nearestLoot } from "./gameHelpers";
-import { EXTRACTION_ZONES, pointInZone, TRACER_LIFETIME, type RenderState, type ScavView, type Tracer } from "./renderer";
+import {
+  EXTRACTION_ZONES, pointInZone, TRACER_LIFETIME,
+  PLAYER_MAX_HEALTH, SCAV_MAX_HEALTH,
+  type RenderState, type ScavView, type Tracer,
+  type ActorView, type ShotView, type DamageEvent, type DeathEvent,
+} from "./renderer";
 import type { RendererMode } from "./render/types";
-import type { LootEntry, ScavEntry } from "./protocol";
+import { SHOOTER_SCAV, type LootEntry, type ScavEntry, type ShotEvent } from "./protocol";
 
 const MAX_SLOTS = 8; // must cover any server slot index
 const CANVAS_SIZE = 600;
@@ -51,6 +56,10 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
     scavs: [],
     aim: null,
     tracers: [],
+    actors: [],
+    shots: [],
+    damageEvents: [],
+    deathEvents: [],
   });
 
   // True while the local player stands in an extraction zone.
@@ -84,6 +93,15 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
   const scavsRef = useRef<ScavEntry[]>([]);
   const tracersRef = useRef<Tracer[]>([]);
   const diagTrackerRef = useRef<DiagnosticsTracker>(new DiagnosticsTracker());
+
+  // Combat-effect derivation state (for the 3D renderer).
+  // Broadcast scav shots + the local player's own shots, drained each frame.
+  const shotQueueRef = useRef<ShotView[]>([]);
+  // Per-actor history for deriving damage/death events and velocity-based facing.
+  const prevHealthRef = useRef<Map<string, number>>(new Map());
+  const aliveKeysRef = useRef<Set<string>>(new Set());
+  const prevPosRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const headingRef = useRef<Map<string, number>>(new Map());
 
   // Per-slot health map; updated by onSnapshot.
   const healthMapRef = useRef<Map<number, number>>(new Map());
@@ -197,6 +215,17 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
         onScavs(scavs) {
           scavsRef.current = scavs;
         },
+        onShotEvents(shots: ShotEvent[]) {
+          for (const s of shots) {
+            shotQueueRef.current.push({
+              fromX: s.fromX / FIXED_ONE,
+              fromY: s.fromY / FIXED_ONE,
+              toX: s.toX / FIXED_ONE,
+              toY: s.toY / FIXED_ONE,
+              kind: s.shooterKind === SHOOTER_SCAV ? "scav" : "player",
+            });
+          }
+        },
         onClose() {
           if (!destroyed) setStatus("disconnected");
         },
@@ -273,6 +302,83 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
             EXTRACTION_ZONES.some((z) => pointInZone(localX, localY, z)),
           );
 
+          // ---- Actor-centric view + combat-effect derivation (3D) ----
+          const headingFromVelocity = (key: string, x: number, y: number): number => {
+            const prev = prevPosRef.current.get(key);
+            if (prev) {
+              const dx = x - prev.x;
+              const dy = y - prev.y;
+              if (dx * dx + dy * dy > 1e-4) {
+                const h = Math.atan2(dy, dx);
+                headingRef.current.set(key, h);
+                return h;
+              }
+            }
+            return headingRef.current.get(key) ?? 0;
+          };
+
+          const actors: ActorView[] = [];
+
+          const localHeading = aim
+            ? Math.atan2(aim.y - localY, aim.x - localX)
+            : headingRef.current.get("local") ?? 0;
+          headingRef.current.set("local", localHeading);
+          const localHealth = healthMapRef.current.get(localSlot) ?? PLAYER_MAX_HEALTH;
+          actors.push({
+            id: "local", kind: "local", x: localX, y: localY, heading: localHeading,
+            health: localHealth, maxHealth: PLAYER_MAX_HEALTH, alive: localHealth > 0,
+          });
+
+          for (let s = 0; s < MAX_SLOTS; s++) {
+            if (s === localSlot || !occupiedSlotsRef.current.has(s)) continue;
+            const key = `enemy:${s}`;
+            const x = gc.remote_x(s, renderTick);
+            const y = gc.remote_y(s, renderTick);
+            const health = healthMapRef.current.get(s) ?? PLAYER_MAX_HEALTH;
+            actors.push({
+              id: key, kind: "enemy", x, y, heading: headingFromVelocity(key, x, y),
+              health, maxHealth: PLAYER_MAX_HEALTH, alive: health > 0,
+            });
+          }
+
+          for (const sc of scavsRef.current) {
+            actors.push({
+              id: `scav:${sc.id}`, kind: "scav",
+              x: sc.posX / FIXED_ONE, y: sc.posY / FIXED_ONE,
+              heading: (sc.heading / 256) * Math.PI * 2,
+              health: sc.health, maxHealth: SCAV_MAX_HEALTH, alive: sc.health > 0,
+            });
+          }
+
+          // Derive damage + death events by diffing against the previous frame.
+          const damageEvents: DamageEvent[] = [];
+          const deathEvents: DeathEvent[] = [];
+          const seen = new Set<string>();
+          for (const a of actors) {
+            seen.add(a.id);
+            const prevH = prevHealthRef.current.get(a.id);
+            if (prevH !== undefined && a.health < prevH) {
+              damageEvents.push({ id: a.id, x: a.x, y: a.y, amount: prevH - a.health, targetKind: a.kind });
+            }
+            if (prevH !== undefined && prevH > 0 && !a.alive) {
+              deathEvents.push({ id: a.id, kind: a.kind, x: a.x, y: a.y });
+            }
+            prevHealthRef.current.set(a.id, a.health);
+          }
+          // Scavs that vanished from the list are dead (the server drops them).
+          for (const key of aliveKeysRef.current) {
+            if (seen.has(key) || !key.startsWith("scav:")) continue;
+            const p = prevPosRef.current.get(key) ?? { x: 50, y: 50 };
+            deathEvents.push({ id: key, kind: "scav", x: p.x, y: p.y });
+            prevHealthRef.current.delete(key);
+          }
+          aliveKeysRef.current = new Set(actors.filter((a) => a.alive).map((a) => a.id));
+          for (const a of actors) prevPosRef.current.set(a.id, { x: a.x, y: a.y });
+
+          // Drain queued shots (broadcast scav shots + local player shots).
+          const shots = shotQueueRef.current;
+          shotQueueRef.current = [];
+
           setRenderState({
             size: CANVAS_SIZE,
             localX,
@@ -282,6 +388,10 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
             scavs,
             aim,
             tracers,
+            actors,
+            shots,
+            damageEvents,
+            deathEvents,
           });
 
           setDiagState({
@@ -349,8 +459,10 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
       const aimY = Math.round((world.y - localY) * FIXED_ONE);
       c.sendShoot(gc.latest_tick(), aimX, aimY);
 
-      // Visual tracer from the player toward the aim point.
+      // Visual tracer from the player toward the aim point: the 2D renderer
+      // reads `tracers`; the 3D renderer's TracerPool reads the shot queue.
       tracersRef.current.push({ fromX: localX, fromY: localY, toX: world.x, toY: world.y, age: 0 });
+      shotQueueRef.current.push({ fromX: localX, fromY: localY, toX: world.x, toY: world.y, kind: "player" });
     };
 
     container.addEventListener("mousemove", onMouseMove);
