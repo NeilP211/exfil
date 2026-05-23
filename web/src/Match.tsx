@@ -21,12 +21,11 @@ import { Scoreboard } from "./components/Scoreboard";
 import { Stash } from "./components/Stash";
 import { nearestLoot } from "./gameHelpers";
 import {
-  EXTRACTION_ZONES, pointInZone, TRACER_LIFETIME,
+  EXTRACTION_ZONES, pointInZone,
   PLAYER_MAX_HEALTH, SCAV_MAX_HEALTH,
-  type RenderState, type ScavView, type Tracer,
+  type RenderState,
   type ActorView, type ShotView, type DamageEvent, type DeathEvent,
 } from "./renderer";
-import type { RendererMode } from "./render/types";
 import { SHOOTER_SCAV, type LootEntry, type ScavEntry, type ShotEvent } from "./protocol";
 
 const MAX_SLOTS = 8; // must cover any server slot index
@@ -51,11 +50,8 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
     size: CANVAS_SIZE,
     localX: 50,
     localY: 50,
-    remotes: [],
     loot: [],
-    scavs: [],
     aim: null,
-    tracers: [],
     actors: [],
     shots: [],
     damageEvents: [],
@@ -95,7 +91,6 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
   const occupiedSlotsRef = useRef<Set<number>>(new Set());
   const lootRef = useRef<LootEntry[]>([]);
   const scavsRef = useRef<ScavEntry[]>([]);
-  const tracersRef = useRef<Tracer[]>([]);
   const diagTrackerRef = useRef<DiagnosticsTracker>(new DiagnosticsTracker());
 
   // Combat-effect derivation state (for the 3D renderer).
@@ -119,12 +114,8 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
   // Canvas ref for attaching mouse listeners.
   const canvasContainerRef = useRef<HTMLDivElement>(null);
 
-  // Imperative handle to the active renderer (for screen→world aim mapping).
+  // Imperative handle to the renderer (for screen→world aim mapping).
   const gameViewRef = useRef<GameViewHandle>(null);
-
-  // Active render backend; toggled at runtime with the V key. Defaults to the
-  // tilted-isometric 3D renderer, with the Canvas2D view as a fallback.
-  const [renderMode, setRenderMode] = useState<RendererMode>("3d");
 
   // Show a transient hit notification for 1.5 s.
   const showHit = useCallback((note: string) => {
@@ -141,12 +132,6 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
     // ---- key listeners ----
     const onKeyDown = (e: KeyboardEvent) => {
       keysRef.current.add(e.code);
-
-      // Toggle between the 2D and 3D renderers on V.
-      if (e.code === "KeyV") {
-        setRenderMode((m) => (m === "2d" ? "3d" : "2d"));
-        return;
-      }
 
       // Pickup on E or F.
       if (e.code === "KeyE" || e.code === "KeyF") {
@@ -263,16 +248,6 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
         if (gc) {
           const renderTick = gc.latest_tick() - interpTicks;
           const localSlot = localSlotRef.current;
-          const remotes: { x: number; y: number; alive: boolean }[] = [];
-          for (let s = 0; s < MAX_SLOTS; s++) {
-            if (s === localSlot) continue;
-            if (!occupiedSlotsRef.current.has(s)) continue;
-            remotes.push({
-              x: gc.remote_x(s, renderTick),
-              y: gc.remote_y(s, renderTick),
-              alive: true,
-            });
-          }
 
           const now = performance.now();
           const diagT = diagTrackerRef.current;
@@ -280,26 +255,13 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
           const localX = gc.local_x();
           const localY = gc.local_y();
 
-          // Living scavs, converted from raw Q16.16 to world units.
-          const scavs: ScavView[] = scavsRef.current.map((sc) => ({
-            x: sc.posX / FIXED_ONE,
-            y: sc.posY / FIXED_ONE,
-            alive: sc.health > 0,
-          }));
-
-          // Aim point in world units, mapped from the tracked mouse pixel by
-          // the active renderer (a ground raycast in 3D, the linear map in 2D).
+          // Aim point in world units, from the tracked mouse pixel via a ground
+          // raycast.
           const aimWorld = gameViewRef.current?.screenToWorld(
             mousePxRef.current.x,
             mousePxRef.current.y,
           );
           const aim = aimWorld ?? null;
-
-          // Age tracers and drop expired ones.
-          const tracers = tracersRef.current
-            .map((t) => ({ ...t, age: t.age + 1 }))
-            .filter((t) => t.age < TRACER_LIFETIME);
-          tracersRef.current = tracers;
 
           // Objective banner when standing in an open extraction zone.
           setInExtract(
@@ -400,11 +362,8 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
             size: CANVAS_SIZE,
             localX,
             localY,
-            remotes,
             loot: lootRef.current,
-            scavs,
             aim,
-            tracers,
             actors,
             shots,
             damageEvents,
@@ -476,9 +435,7 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
       const aimY = Math.round((world.y - localY) * FIXED_ONE);
       c.sendShoot(gc.latest_tick(), aimX, aimY);
 
-      // Visual tracer from the player toward the aim point: the 2D renderer
-      // reads `tracers`; the 3D renderer's TracerPool reads the shot queue.
-      tracersRef.current.push({ fromX: localX, fromY: localY, toX: world.x, toY: world.y, age: 0 });
+      // Player's own shot — the 3D renderer's TracerPool reads the shot queue.
       shotQueueRef.current.push({ fromX: localX, fromY: localY, toX: world.x, toY: world.y, kind: "player" });
     };
 
@@ -523,7 +480,7 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
         ref={canvasContainerRef}
         style={{ position: "relative", flexShrink: 0, cursor: "crosshair" }}
       >
-        <GameView ref={gameViewRef} state={renderState} mode={renderMode} />
+        <GameView ref={gameViewRef} state={renderState} />
         {inExtract && (
           <div
             style={{
