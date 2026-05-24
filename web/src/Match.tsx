@@ -22,6 +22,7 @@ import { Scoreboard } from "./components/Scoreboard";
 import { Stash } from "./components/Stash";
 import { nearestLoot } from "./gameHelpers";
 import { WEAPONS, pelletDirs } from "./weapons";
+import { AudioEngine } from "./audio";
 import {
   EXTRACTION_ZONES, pointInZone, clipRayToWalls,
   PLAYER_MAX_HEALTH, SCAV_MAX_HEALTH,
@@ -109,6 +110,19 @@ export function Match({ serverUrl, onExit }: MatchProps) {
     setWeapon(id);
   }, []);
 
+  // Audio: procedural SFX + ambience. Created on mount, resumed on first gesture.
+  const audioRef = useRef<AudioEngine | null>(null);
+  const [soundOn, setSoundOn] = useState(true);
+  const scavNearRef = useRef<Set<number>>(new Set()); // scavs that have "discovered" us
+  const prevInvLenRef = useRef(0); // inventory size, to detect pickups
+  const extractedRef = useRef(false); // guard so the extract chime/exit fires once
+  const toggleSound = useCallback(() => {
+    setSoundOn((on) => {
+      audioRef.current?.setMuted(on); // on → muting
+      return !on;
+    });
+  }, []);
+
   // Transient hit notification: "Hit slot N" shown briefly.
   const [hitNote, setHitNote] = useState<string | null>(null);
   const hitNoteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -185,20 +199,38 @@ export function Match({ serverUrl, onExit }: MatchProps) {
       weaponRef.current,
     );
 
+    audioRef.current?.gun(weaponRef.current);
+
     // Draw one tracer per pellet, clipped at the first wall it hits.
+    let hitWall = false;
     for (const dir of pelletDirs(aimDx, aimDy, w)) {
-      const end = clipRayToWalls(localX, localY, localX + dir.dx * w.range, localY + dir.dy * w.range);
+      const fullX = localX + dir.dx * w.range;
+      const fullY = localY + dir.dy * w.range;
+      const end = clipRayToWalls(localX, localY, fullX, fullY);
+      if (end.x !== fullX || end.y !== fullY) hitWall = true; // clipped ⇒ struck cover
       shotQueueRef.current.push({ fromX: localX, fromY: localY, toX: end.x, toY: end.y, kind: "player" });
     }
+    if (hitWall) audioRef.current?.hitWall();
   }, []);
 
   useEffect(() => {
     let inputIntervalId: ReturnType<typeof setInterval> | null = null;
     let rafId: number | null = null;
     let destroyed = false;
+    audioRef.current = new AudioEngine();
+
+    // Browsers start audio suspended until a user gesture — kick it (and the
+    // ambient bed) awake on the first key/mouse interaction in the match.
+    const wakeAudio = () => {
+      const a = audioRef.current;
+      if (!a) return;
+      a.resume();
+      a.startAmbience();
+    };
 
     // ---- key listeners ----
     const onKeyDown = (e: KeyboardEvent) => {
+      wakeAudio();
       keysRef.current.add(e.code);
 
       // Weapon select on 1–4.
@@ -274,7 +306,10 @@ export function Match({ serverUrl, onExit }: MatchProps) {
           lootRef.current = items;
         },
         onInventory(items) {
-          if (!destroyed) setInventory(items);
+          if (destroyed) return;
+          if (items.length > prevInvLenRef.current) audioRef.current?.pickup();
+          prevInvLenRef.current = items.length;
+          setInventory(items);
         },
         onScavs(scavs) {
           scavsRef.current = scavs;
@@ -282,9 +317,14 @@ export function Match({ serverUrl, onExit }: MatchProps) {
         onExtraction(state) {
           if (destroyed) return;
           setExtractProgress(state.progress);
-          if (state.done) onExit(); // extracted — back to the lobby
+          if (state.done && !extractedRef.current) {
+            extractedRef.current = true;
+            audioRef.current?.extractComplete();
+            setTimeout(() => { if (!destroyed) onExit(); }, 450); // let the chime ring
+          }
         },
         onShotEvents(shots: ShotEvent[]) {
+          if (shots.length > 0) audioRef.current?.scavShot();
           for (const s of shots) {
             shotQueueRef.current.push({
               fromX: s.fromX / FIXED_ONE,
@@ -432,6 +472,29 @@ export function Match({ serverUrl, onExit }: MatchProps) {
           aliveKeysRef.current = new Set(actors.filter((a) => a.alive).map((a) => a.id));
           for (const a of actors) prevPosRef.current.set(a.id, { x: a.x, y: a.y });
 
+          // ---- audio cues derived from this frame's combat events ----
+          const audio = audioRef.current;
+          if (audio) {
+            if (damageEvents.some((d) => d.targetKind === "scav")) audio.hitScav();
+            if (damageEvents.some((d) => d.targetKind === "local")) audio.playerHurt();
+            if (deathEvents.some((d) => d.kind === "scav")) audio.scavKill();
+            // A scav coming close "discovers" you: one alert per scav, with
+            // hysteresis so it doesn't retrigger while it hovers at the edge.
+            const near = scavNearRef.current;
+            for (const sc of scavsRef.current) {
+              if (sc.health <= 0) continue;
+              const sx = sc.posX / FIXED_ONE;
+              const sy = sc.posY / FIXED_ONE;
+              const dd = (sx - localX) ** 2 + (sy - localY) ** 2;
+              if (dd < 45 * 45 && !near.has(sc.id)) {
+                near.add(sc.id);
+                audio.scavAlert();
+              } else if (dd > 55 * 55 && near.has(sc.id)) {
+                near.delete(sc.id);
+              }
+            }
+          }
+
           // Drain queued shots (broadcast scav shots + local player shots).
           const shots = shotQueueRef.current;
           shotQueueRef.current = [];
@@ -489,6 +552,8 @@ export function Match({ serverUrl, onExit }: MatchProps) {
       connRef.current = null;
       gameClientRef.current?.free();
       gameClientRef.current = null;
+      audioRef.current?.dispose();
+      audioRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverUrl]);
@@ -507,6 +572,8 @@ export function Match({ serverUrl, onExit }: MatchProps) {
 
     const onMouseDown = (e: MouseEvent) => {
       if (e.button !== 0) return; // left-click only
+      audioRef.current?.resume();
+      audioRef.current?.startAmbience();
       const rect = container.getBoundingClientRect();
       mousePxRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
       mouseDownRef.current = true; // full-auto weapons keep firing in the loop
@@ -535,9 +602,10 @@ export function Match({ serverUrl, onExit }: MatchProps) {
     return () => clearInterval(id);
   }, []);
 
-  // On death, show the overlay briefly, then return to the lobby.
+  // On death, play the death tone, show the overlay briefly, then return to lobby.
   useEffect(() => {
     if (!dead) return;
+    audioRef.current?.playerDeath();
     const id = setTimeout(() => onExit(), 2800);
     return () => clearTimeout(id);
   }, [dead, onExit]);
@@ -747,6 +815,12 @@ export function Match({ serverUrl, onExit }: MatchProps) {
             simLatencyMs={simLatencyMs}
             onLatencyChange={changeLatency}
           />
+          <button
+            onClick={toggleSound}
+            style={{ marginTop: 10, fontSize: "0.72rem", padding: "0.35rem 0.7rem" }}
+          >
+            {soundOn ? "🔊 Sound: On" : "🔇 Sound: Off"}
+          </button>
         </div>
         <div style={{ padding: "0.5rem 1rem", fontSize: "0.75rem", color: "#666", marginTop: "auto" }}>
           <p style={{ margin: "0 0 2px" }}>LMB — shoot</p>
