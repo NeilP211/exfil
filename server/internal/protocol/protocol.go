@@ -24,6 +24,7 @@ const (
 	TypeInventoryState uint8 = 0x24
 	TypeScavState      uint8 = 0x25
 	TypeShotEvents     uint8 = 0x26
+	TypeExtracting     uint8 = 0x27
 )
 
 // ShooterKind tags who fired a shot in a ShotEvents message.
@@ -205,6 +206,27 @@ func DecodeShoot(b []byte) (Shoot, error) {
 		AimX:     int32(binary.LittleEndian.Uint32(b[9:])),
 		AimY:     int32(binary.LittleEndian.Uint32(b[13:])),
 	}, nil
+}
+
+// --- Extracting ---
+
+// ExtractionState is the server's per-client extraction progress while the
+// player stands in an open extraction zone. Progress is 0..255 (fraction of the
+// hold complete); Done is 1 once the player has fully extracted.
+type ExtractionState struct {
+	Progress uint8
+	Done     uint8
+}
+
+func EncodeExtractionState(e ExtractionState) []byte {
+	return []byte{TypeExtracting, e.Progress, e.Done}
+}
+
+func DecodeExtractionState(b []byte) (ExtractionState, error) {
+	if len(b) != 3 || b[0] != TypeExtracting {
+		return ExtractionState{}, errBadMessage
+	}
+	return ExtractionState{Progress: b[1], Done: b[2]}, nil
 }
 
 // --- Hit ---

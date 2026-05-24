@@ -123,7 +123,7 @@ export class ActorPool {
       (e.barFg.material as THREE.MeshBasicMaterial).color.setHex(
         frac > 0.5 ? 0x36e06a : frac > 0.25 ? 0xffcf4a : 0xff4a4a,
       );
-      e.barGroup.visible = a.alive && a.kind !== "local";
+      e.barGroup.visible = a.alive;
       e.barGroup.quaternion.copy(camera.quaternion);
     }
 

@@ -113,8 +113,8 @@ mod tests {
     fn player_cannot_walk_into_a_wall() {
         let mut w = WorldState::new();
         w.spawn(0);
-        // Put the player just left of wall W1 [50,50,58,92] and push right.
-        w.players[0].pos_x = Fixed::from_int(48);
+        // Put the player just left of the x[63,68] grid wall and push right.
+        w.players[0].pos_x = Fixed::from_int(60);
         w.players[0].pos_y = Fixed::from_int(70);
         let mut inputs = idle();
         inputs[0].move_x = 1;
@@ -122,15 +122,15 @@ mod tests {
             step(&mut w, &inputs);
         }
         // The player is stopped before entering the wall.
-        assert!(w.players[0].pos_x < Fixed::from_int(50));
+        assert!(w.players[0].pos_x < Fixed::from_int(63));
     }
 
     #[test]
     fn player_slides_along_a_wall() {
         let mut w = WorldState::new();
         w.spawn(0);
-        // Drive flush into wall W1's [50,50,58,92] left face from the left.
-        w.players[0].pos_x = Fixed::from_int(48);
+        // Drive flush into the x[63,68] grid wall's left face (y in [41,91]).
+        w.players[0].pos_x = Fixed::from_int(60);
         w.players[0].pos_y = Fixed::from_int(70);
         let mut push_x = idle();
         push_x[0].move_x = 1;
@@ -144,6 +144,6 @@ mod tests {
         diag[0].move_y = 1;
         step(&mut w, &diag);
         assert!(w.players[0].pos_y > start_y); // slid along y
-        assert!(w.players[0].pos_x < Fixed::from_int(50)); // x still blocked
+        assert!(w.players[0].pos_x < Fixed::from_int(63)); // x still blocked
     }
 }

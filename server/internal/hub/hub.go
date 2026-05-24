@@ -31,6 +31,7 @@ type Hub struct {
 	field       *loot.LootField
 	inventories [sim.MaxPlayers]*loot.Inventory
 	outcomes    [sim.MaxPlayers]Outcome
+	extractHold [sim.MaxPlayers]int // ticks held in an open extraction zone
 	scavs       *scav.Field
 
 	// shotLog is a rolling buffer of scav shots fired, broadcast to clients so
@@ -53,18 +54,20 @@ func NewHub(loop *game.Loop) *Hub {
 	return h
 }
 
-// defaultScavSpawns places scavs in the outer ring beyond each doorway and in
-// the far corners — all well outside the player's spawn aggro radius (40u from
-// the centre at (100,100)), so you get breathing room and engage by peeking a
-// doorway corner rather than getting instantly swarmed.
+// defaultScavSpawns places scavs in the maze's side and corner rooms — well
+// outside the player's spawn aggro radius (40u from the centre at (100,100)),
+// so you get breathing room and engage by peeking a doorway corner. They are
+// kept OUT of the centre column (the north/south corridors to the extraction
+// zones) so the exits are reachable rather than blind death funnels — you still
+// meet scavs while looting the side rooms. (Connectivity is asserted by a test.)
 func defaultScavSpawns() []scav.Spawn {
 	return []scav.Spawn{
-		{PosX: fixedp.FromInt(100), PosY: fixedp.FromInt(30)},  // beyond north doorway (~70u)
-		{PosX: fixedp.FromInt(100), PosY: fixedp.FromInt(170)}, // beyond south doorway (~70u)
-		{PosX: fixedp.FromInt(30), PosY: fixedp.FromInt(100)},  // beyond west doorway (~70u)
-		{PosX: fixedp.FromInt(170), PosY: fixedp.FromInt(100)}, // beyond east doorway (~70u)
-		{PosX: fixedp.FromInt(30), PosY: fixedp.FromInt(30)},   // NW corner (~99u)
-		{PosX: fixedp.FromInt(170), PosY: fixedp.FromInt(170)}, // SE corner (~99u)
+		{PosX: fixedp.FromInt(32), PosY: fixedp.FromInt(100)},  // west room
+		{PosX: fixedp.FromInt(168), PosY: fixedp.FromInt(100)}, // east room
+		{PosX: fixedp.FromInt(50), PosY: fixedp.FromInt(32)},   // NW room
+		{PosX: fixedp.FromInt(150), PosY: fixedp.FromInt(32)},  // NE room
+		{PosX: fixedp.FromInt(50), PosY: fixedp.FromInt(168)},  // SW room
+		{PosX: fixedp.FromInt(150), PosY: fixedp.FromInt(168)}, // SE room
 	}
 }
 

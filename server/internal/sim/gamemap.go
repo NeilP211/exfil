@@ -16,18 +16,29 @@ func wall(minX, minY, maxX, maxY int32) Wall {
 	}
 }
 
-// Walls is the map's walls. See protocol/SIMULATION.md (SIM_VERSION 3).
-// Eight segments form an outer ring around a central spawn room with four
-// doorway gaps (N/S/E/W) to peek around. Arena is 200x200, spawn centre (100,100).
-var Walls = [8]Wall{
-	wall(50, 50, 58, 92),     // top-left vertical
-	wall(50, 50, 92, 58),     // top-left horizontal
-	wall(142, 50, 150, 92),   // top-right vertical
-	wall(108, 50, 150, 58),   // top-right horizontal
-	wall(50, 108, 58, 150),   // bottom-left vertical
-	wall(50, 142, 92, 150),   // bottom-left horizontal
-	wall(142, 108, 150, 150), // bottom-right vertical
-	wall(108, 142, 150, 150), // bottom-right horizontal
+// Walls is the map's walls. See protocol/SIMULATION.md (SIM_VERSION 4). MUST
+// match sim/src/map.rs. A 3x3 grid of rooms (200x200) with ~18u doorway gaps
+// plus interior cover pillars — a maze of corridors/corners. Spawn centre
+// (100,100); the centre room has four doorways (N/S/E/W).
+var Walls = [18]Wall{
+	wall(63, 0, 68, 23),
+	wall(63, 41, 68, 91),
+	wall(63, 109, 68, 159),
+	wall(63, 177, 68, 200),
+	wall(132, 0, 137, 23),
+	wall(132, 41, 137, 91),
+	wall(132, 109, 137, 159),
+	wall(132, 177, 137, 200),
+	wall(0, 63, 91, 68),
+	wall(109, 63, 200, 68),
+	wall(0, 132, 91, 137),
+	wall(109, 132, 200, 137),
+	wall(82, 82, 92, 92),
+	wall(108, 108, 118, 118),
+	wall(28, 28, 40, 40),
+	wall(160, 28, 172, 40),
+	wall(28, 160, 40, 172),
+	wall(160, 160, 172, 172),
 }
 
 // PointInWall reports whether (x,y) lies inside any wall (closed interval).

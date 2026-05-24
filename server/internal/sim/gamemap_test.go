@@ -13,8 +13,8 @@ func TestSpawnPointIsClear(t *testing.T) {
 }
 
 func TestWallInteriorIsBlocked(t *testing.T) {
-	if !PointInWall(fixedp.FromInt(54), fixedp.FromInt(70)) {
-		t.Fatal("a point inside W1 must be blocked")
+	if !PointInWall(fixedp.FromInt(65), fixedp.FromInt(70)) {
+		t.Fatal("a point inside the x[63,68] grid wall must be blocked")
 	}
 }
 

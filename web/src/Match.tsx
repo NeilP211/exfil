@@ -60,6 +60,8 @@ export function Match({ serverUrl, onExit }: MatchProps) {
 
   // True while the local player stands in an extraction zone.
   const [inExtract, setInExtract] = useState(false);
+  // Server-authoritative extraction hold progress (0..1).
+  const [extractProgress, setExtractProgress] = useState(0);
 
   const [diagState, setDiagState] = useState<DiagState>({
     pingMs: 0,
@@ -81,7 +83,6 @@ export function Match({ serverUrl, onExit }: MatchProps) {
   const [interpTicks, setInterpTicks] = useState(6);
   const interpTicksRef = useRef(6);
   const [simLatencyMs, setSimLatencyMs] = useState(0);
-  const [controlsVisible, setControlsVisible] = useState(true);
 
   const changeInterp = useCallback((n: number) => {
     interpTicksRef.current = n;
@@ -220,6 +221,11 @@ export function Match({ serverUrl, onExit }: MatchProps) {
         },
         onScavs(scavs) {
           scavsRef.current = scavs;
+        },
+        onExtraction(state) {
+          if (destroyed) return;
+          setExtractProgress(state.progress);
+          if (state.done) onExit(); // extracted — back to the lobby
         },
         onShotEvents(shots: ShotEvent[]) {
           for (const s of shots) {
@@ -505,42 +511,49 @@ export function Match({ serverUrl, onExit }: MatchProps) {
         style={{ position: "relative", flexShrink: 0, cursor: "crosshair" }}
       >
         <GameView ref={gameViewRef} state={renderState} />
-        {inExtract && (
+        {(inExtract || extractProgress > 0) && (
           <div
             style={{
               position: "absolute",
               top: 16,
               left: "50%",
               transform: "translateX(-50%)",
-              background: "rgba(74,216,138,0.9)",
-              color: "#06121f",
-              padding: "4px 12px",
+              background: "rgba(6,18,15,0.9)",
+              color: "#9af6c0",
+              padding: "6px 14px",
               borderRadius: 4,
               fontFamily: "ui-monospace, monospace",
               fontSize: "0.85rem",
               fontWeight: 600,
               pointerEvents: "none",
               whiteSpace: "nowrap",
+              textAlign: "center",
+              border: "1px solid rgba(74,216,138,0.6)",
             }}
           >
-            Standing in EXTRACT — hold position
+            {extractProgress > 0
+              ? `EXTRACTING… ${Math.round(extractProgress * 100)}%`
+              : "Standing in EXTRACT — hold position"}
+            <div
+              style={{
+                marginTop: 5,
+                width: 180,
+                height: 6,
+                background: "rgba(74,216,138,0.2)",
+                borderRadius: 3,
+                overflow: "hidden",
+              }}
+            >
+              <div
+                style={{
+                  width: `${Math.round(extractProgress * 100)}%`,
+                  height: "100%",
+                  background: "#4ad88a",
+                }}
+              />
+            </div>
           </div>
         )}
-        <Diagnostics
-          pingMs={diagState.pingMs}
-          tickRate={64}
-          predictionErrorUnits={diagState.predictionError}
-          packetsPerSec={diagState.packetsPerSec}
-          peekersAdvantageMs={diagState.peekersAdvantageMs}
-        />
-        <NetcodeControls
-          interpTicks={interpTicks}
-          onInterpChange={changeInterp}
-          simLatencyMs={simLatencyMs}
-          onLatencyChange={changeLatency}
-          visible={controlsVisible}
-          onToggle={() => setControlsVisible((v) => !v)}
-        />
         {hitNote && (
           <div
             style={{
@@ -609,6 +622,22 @@ export function Match({ serverUrl, onExit }: MatchProps) {
       <div className="sidebar" style={{ display: "flex", flexDirection: "column" }}>
         <Scoreboard rows={scoreRows} />
         <Stash items={inventory} />
+        <div className="netcode-panel">
+          <h2>Netcode</h2>
+          <Diagnostics
+            pingMs={diagState.pingMs}
+            tickRate={64}
+            predictionErrorUnits={diagState.predictionError}
+            packetsPerSec={diagState.packetsPerSec}
+            peekersAdvantageMs={diagState.peekersAdvantageMs}
+          />
+          <NetcodeControls
+            interpTicks={interpTicks}
+            onInterpChange={changeInterp}
+            simLatencyMs={simLatencyMs}
+            onLatencyChange={changeLatency}
+          />
+        </div>
         <div style={{ padding: "0.5rem 1rem", fontSize: "0.75rem", color: "#666", marginTop: "auto" }}>
           <p style={{ margin: "0 0 2px" }}>LMB — shoot</p>
           <p style={{ margin: "0 0 2px" }}>WASD — move</p>

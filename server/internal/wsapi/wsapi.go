@@ -169,6 +169,14 @@ func serve(ctx context.Context, conn *websocket.Conn, h *hub.Hub) {
 				conn.Close(websocket.StatusInternalError, "write failed")
 				return
 			}
+			exProgress, exDone := h.ExtractionStatusOf(client)
+			exMsg := protocol.EncodeExtractionState(protocol.ExtractionState{
+				Progress: exProgress, Done: boolToByte(exDone),
+			})
+			if err := conn.Write(ctx, websocket.MessageBinary, exMsg); err != nil {
+				conn.Close(websocket.StatusInternalError, "write failed")
+				return
+			}
 			shots, next := h.ShotsSince(sentShots)
 			sentShots = next
 			if len(shots) > 0 {
@@ -180,6 +188,13 @@ func serve(ctx context.Context, conn *websocket.Conn, h *hub.Hub) {
 			}
 		}
 	}
+}
+
+func boolToByte(b bool) uint8 {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // scavStateOf builds the living-scav message from the hub.

@@ -2,17 +2,27 @@ import * as THREE from "three";
 import { ARENA_UNITS, EXTRACTION_ZONES } from "../../renderer";
 
 // The map walls, [minX, minY, maxX, maxY] in world units (mirrors
-// SIMULATION.md / the Go gamemap / sim/src/map.rs — SIM_VERSION 3): an outer
-// ring around the central spawn room with four doorway gaps to peek.
+// SIMULATION.md / the Go gamemap / sim/src/map.rs — SIM_VERSION 4): a 3x3 grid
+// of rooms with doorway gaps + interior cover pillars (a maze to peek through).
 const WALLS: [number, number, number, number][] = [
-  [50, 50, 58, 92],
-  [50, 50, 92, 58],
-  [142, 50, 150, 92],
-  [108, 50, 150, 58],
-  [50, 108, 58, 150],
-  [50, 142, 92, 150],
-  [142, 108, 150, 150],
-  [108, 142, 150, 150],
+  [63, 0, 68, 23],
+  [63, 41, 68, 91],
+  [63, 109, 68, 159],
+  [63, 177, 68, 200],
+  [132, 0, 137, 23],
+  [132, 41, 137, 91],
+  [132, 109, 137, 159],
+  [132, 177, 137, 200],
+  [0, 63, 91, 68],
+  [109, 63, 200, 68],
+  [0, 132, 91, 137],
+  [109, 132, 200, 137],
+  [82, 82, 92, 92],
+  [108, 108, 118, 118],
+  [28, 28, 40, 40],
+  [160, 28, 172, 40],
+  [28, 160, 40, 172],
+  [160, 160, 172, 172],
 ];
 
 const WALL_HEIGHT = 6;

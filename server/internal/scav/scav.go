@@ -160,7 +160,9 @@ func (fld *Field) Update(players []PlayerPos) ([]Attack, []Shot) {
 			attacks = append(attacks, Attack{Slot: target.Slot, Damage: scavShotDamage})
 			s.fireCD = fireCooldown
 		}
-		fld.step(s, signStep(dx), signStep(dy))
+		// Advance toward the target, routing around walls via the nav grid.
+		nsx, nsy := navStep(s.PosX, s.PosY, target.X, target.Y)
+		fld.step(s, nsx, nsy)
 	}
 	return attacks, shots
 }
