@@ -11,6 +11,11 @@ export const TYPE_HIT = 0x22;
 export const TYPE_LOOT_STATE = 0x23;
 export const TYPE_INVENTORY_STATE = 0x24;
 export const TYPE_SCAV_STATE = 0x25;
+export const TYPE_SHOT_EVENTS = 0x26;
+
+/** ShooterKind values inside a ShotEvents frame. */
+export const SHOOTER_PLAYER = 0;
+export const SHOOTER_SCAV = 1;
 
 export const PROTOCOL_VERSION = 1;
 
@@ -169,25 +174,59 @@ export interface ScavEntry {
   posX: number;
   posY: number;
   health: number;
+  /** Facing angle quantized to 0..255 (↦ 0..2π). */
+  heading: number;
 }
 
 /**
  * Decode a ScavState frame:
- * `[0x25][count]` then `count` × `[id u32][posX i32][posY i32][health i32]`,
- * 16 bytes each, little-endian.
+ * `[0x25][count]` then `count` × `[id u32][posX i32][posY i32][health i32][heading u8]`,
+ * 17 bytes each, little-endian.
  */
 export function decodeScavState(frame: Uint8Array): ScavEntry[] {
   const dv = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
   const count = frame[1];
   const scavs: ScavEntry[] = [];
   for (let i = 0; i < count; i++) {
-    const o = 2 + 16 * i;
+    const o = 2 + 17 * i;
     scavs.push({
       id: dv.getUint32(o, true),
       posX: dv.getInt32(o + 4, true),
       posY: dv.getInt32(o + 8, true),
       health: dv.getInt32(o + 12, true),
+      heading: frame[o + 16],
     });
   }
   return scavs;
+}
+
+export interface ShotEvent {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  /** SHOOTER_PLAYER or SHOOTER_SCAV. */
+  shooterKind: number;
+}
+
+/**
+ * Decode a ShotEvents frame:
+ * `[0x26][count]` then `count` × `[fromX i32][fromY i32][toX i32][toY i32][kind u8]`,
+ * 17 bytes each, little-endian. Coordinates are raw Q16.16 world units.
+ */
+export function decodeShotEvents(frame: Uint8Array): ShotEvent[] {
+  const dv = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
+  const count = frame[1];
+  const shots: ShotEvent[] = [];
+  for (let i = 0; i < count; i++) {
+    const o = 2 + 17 * i;
+    shots.push({
+      fromX: dv.getInt32(o, true),
+      fromY: dv.getInt32(o + 4, true),
+      toX: dv.getInt32(o + 8, true),
+      toY: dv.getInt32(o + 12, true),
+      shooterKind: frame[o + 16],
+    });
+  }
+  return shots;
 }

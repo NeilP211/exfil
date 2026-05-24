@@ -127,11 +127,28 @@ func TestEncodeDecodeDeltaSnapshot(t *testing.T) {
 
 func TestEncodeDecodeScavState(t *testing.T) {
 	ss := ScavState{Scavs: []ScavEntry{
-		{ID: 1, PosX: 100, PosY: -50, Health: 50},
-		{ID: 4, PosX: 7, PosY: 8, Health: 25},
+		{ID: 1, PosX: 100, PosY: -50, Health: 50, Heading: 0},
+		{ID: 4, PosX: 7, PosY: 8, Health: 25, Heading: 200},
 	}}
 	got, err := DecodeScavState(EncodeScavState(ss))
 	if err != nil || len(got.Scavs) != 2 || got.Scavs[1] != ss.Scavs[1] {
 		t.Fatalf("scav-state round-trip: %+v err=%v", got, err)
+	}
+	if got.Scavs[1].Heading != 200 {
+		t.Fatalf("scav heading lost: %+v", got.Scavs[1])
+	}
+}
+
+func TestEncodeDecodeShotEvents(t *testing.T) {
+	se := ShotEvents{Shots: []ShotEvent{
+		{FromX: 10, FromY: 20, ToX: 30, ToY: -40, ShooterKind: ShooterPlayer},
+		{FromX: -1, FromY: 2, ToX: 3, ToY: 4, ShooterKind: ShooterScav},
+	}}
+	got, err := DecodeShotEvents(EncodeShotEvents(se))
+	if err != nil {
+		t.Fatalf("decode err: %v", err)
+	}
+	if len(got.Shots) != 2 || got.Shots[0] != se.Shots[0] || got.Shots[1] != se.Shots[1] {
+		t.Fatalf("shot-events round-trip: %+v", got)
 	}
 }

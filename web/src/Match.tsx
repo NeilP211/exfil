@@ -20,9 +20,13 @@ import { Diagnostics } from "./components/Diagnostics";
 import { Scoreboard } from "./components/Scoreboard";
 import { Stash } from "./components/Stash";
 import { nearestLoot } from "./gameHelpers";
-import { EXTRACTION_ZONES, pointInZone, TRACER_LIFETIME, type RenderState, type ScavView, type Tracer } from "./renderer";
-import type { RendererMode } from "./render/types";
-import type { LootEntry, ScavEntry } from "./protocol";
+import {
+  EXTRACTION_ZONES, pointInZone,
+  PLAYER_MAX_HEALTH, SCAV_MAX_HEALTH,
+  type RenderState,
+  type ActorView, type ShotView, type DamageEvent, type DeathEvent,
+} from "./renderer";
+import { SHOOTER_SCAV, type LootEntry, type ScavEntry, type ShotEvent } from "./protocol";
 
 const MAX_SLOTS = 8; // must cover any server slot index
 const CANVAS_SIZE = 600;
@@ -46,11 +50,12 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
     size: CANVAS_SIZE,
     localX: 50,
     localY: 50,
-    remotes: [],
     loot: [],
-    scavs: [],
     aim: null,
-    tracers: [],
+    actors: [],
+    shots: [],
+    damageEvents: [],
+    deathEvents: [],
   });
 
   // True while the local player stands in an extraction zone.
@@ -75,6 +80,10 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
   const [hitNote, setHitNote] = useState<string | null>(null);
   const hitNoteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Kill feed: recent eliminations, newest last; entries fade out by age.
+  const [killFeed, setKillFeed] = useState<{ key: number; text: string; born: number }[]>([]);
+  const killCounterRef = useRef(0);
+
   // Refs hold mutable game state without causing re-renders on every tick.
   const gameClientRef = useRef<import("../../client/pkg/exfil_client.js").GameClient | null>(null);
   const connRef = useRef<GameConnection | null>(null);
@@ -82,8 +91,16 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
   const occupiedSlotsRef = useRef<Set<number>>(new Set());
   const lootRef = useRef<LootEntry[]>([]);
   const scavsRef = useRef<ScavEntry[]>([]);
-  const tracersRef = useRef<Tracer[]>([]);
   const diagTrackerRef = useRef<DiagnosticsTracker>(new DiagnosticsTracker());
+
+  // Combat-effect derivation state (for the 3D renderer).
+  // Broadcast scav shots + the local player's own shots, drained each frame.
+  const shotQueueRef = useRef<ShotView[]>([]);
+  // Per-actor history for deriving damage/death events and velocity-based facing.
+  const prevHealthRef = useRef<Map<string, number>>(new Map());
+  const aliveKeysRef = useRef<Set<string>>(new Set());
+  const prevPosRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const headingRef = useRef<Map<string, number>>(new Map());
 
   // Per-slot health map; updated by onSnapshot.
   const healthMapRef = useRef<Map<number, number>>(new Map());
@@ -97,12 +114,8 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
   // Canvas ref for attaching mouse listeners.
   const canvasContainerRef = useRef<HTMLDivElement>(null);
 
-  // Imperative handle to the active renderer (for screen→world aim mapping).
+  // Imperative handle to the renderer (for screen→world aim mapping).
   const gameViewRef = useRef<GameViewHandle>(null);
-
-  // Active render backend; toggled at runtime with the V key. Defaults to the
-  // tilted-isometric 3D renderer, with the Canvas2D view as a fallback.
-  const [renderMode, setRenderMode] = useState<RendererMode>("3d");
 
   // Show a transient hit notification for 1.5 s.
   const showHit = useCallback((note: string) => {
@@ -119,12 +132,6 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
     // ---- key listeners ----
     const onKeyDown = (e: KeyboardEvent) => {
       keysRef.current.add(e.code);
-
-      // Toggle between the 2D and 3D renderers on V.
-      if (e.code === "KeyV") {
-        setRenderMode((m) => (m === "2d" ? "3d" : "2d"));
-        return;
-      }
 
       // Pickup on E or F.
       if (e.code === "KeyE" || e.code === "KeyF") {
@@ -197,6 +204,17 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
         onScavs(scavs) {
           scavsRef.current = scavs;
         },
+        onShotEvents(shots: ShotEvent[]) {
+          for (const s of shots) {
+            shotQueueRef.current.push({
+              fromX: s.fromX / FIXED_ONE,
+              fromY: s.fromY / FIXED_ONE,
+              toX: s.toX / FIXED_ONE,
+              toY: s.toY / FIXED_ONE,
+              kind: s.shooterKind === SHOOTER_SCAV ? "scav" : "player",
+            });
+          }
+        },
         onClose() {
           if (!destroyed) setStatus("disconnected");
         },
@@ -230,16 +248,6 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
         if (gc) {
           const renderTick = gc.latest_tick() - interpTicks;
           const localSlot = localSlotRef.current;
-          const remotes: { x: number; y: number; alive: boolean }[] = [];
-          for (let s = 0; s < MAX_SLOTS; s++) {
-            if (s === localSlot) continue;
-            if (!occupiedSlotsRef.current.has(s)) continue;
-            remotes.push({
-              x: gc.remote_x(s, renderTick),
-              y: gc.remote_y(s, renderTick),
-              alive: true,
-            });
-          }
 
           const now = performance.now();
           const diagT = diagTrackerRef.current;
@@ -247,41 +255,119 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
           const localX = gc.local_x();
           const localY = gc.local_y();
 
-          // Living scavs, converted from raw Q16.16 to world units.
-          const scavs: ScavView[] = scavsRef.current.map((sc) => ({
-            x: sc.posX / FIXED_ONE,
-            y: sc.posY / FIXED_ONE,
-            alive: sc.health > 0,
-          }));
-
-          // Aim point in world units, mapped from the tracked mouse pixel by
-          // the active renderer (a ground raycast in 3D, the linear map in 2D).
+          // Aim point in world units, from the tracked mouse pixel via a ground
+          // raycast.
           const aimWorld = gameViewRef.current?.screenToWorld(
             mousePxRef.current.x,
             mousePxRef.current.y,
           );
           const aim = aimWorld ?? null;
 
-          // Age tracers and drop expired ones.
-          const tracers = tracersRef.current
-            .map((t) => ({ ...t, age: t.age + 1 }))
-            .filter((t) => t.age < TRACER_LIFETIME);
-          tracersRef.current = tracers;
-
           // Objective banner when standing in an open extraction zone.
           setInExtract(
             EXTRACTION_ZONES.some((z) => pointInZone(localX, localY, z)),
           );
 
+          // ---- Actor-centric view + combat-effect derivation (3D) ----
+          const headingFromVelocity = (key: string, x: number, y: number): number => {
+            const prev = prevPosRef.current.get(key);
+            if (prev) {
+              const dx = x - prev.x;
+              const dy = y - prev.y;
+              if (dx * dx + dy * dy > 1e-4) {
+                const h = Math.atan2(dy, dx);
+                headingRef.current.set(key, h);
+                return h;
+              }
+            }
+            return headingRef.current.get(key) ?? 0;
+          };
+
+          const actors: ActorView[] = [];
+
+          const localHeading = aim
+            ? Math.atan2(aim.y - localY, aim.x - localX)
+            : headingRef.current.get("local") ?? 0;
+          headingRef.current.set("local", localHeading);
+          const localHealth = healthMapRef.current.get(localSlot) ?? PLAYER_MAX_HEALTH;
+          actors.push({
+            id: "local", kind: "local", x: localX, y: localY, heading: localHeading,
+            health: localHealth, maxHealth: PLAYER_MAX_HEALTH, alive: localHealth > 0,
+          });
+
+          for (let s = 0; s < MAX_SLOTS; s++) {
+            if (s === localSlot || !occupiedSlotsRef.current.has(s)) continue;
+            const key = `enemy:${s}`;
+            const x = gc.remote_x(s, renderTick);
+            const y = gc.remote_y(s, renderTick);
+            const health = healthMapRef.current.get(s) ?? PLAYER_MAX_HEALTH;
+            actors.push({
+              id: key, kind: "enemy", x, y, heading: headingFromVelocity(key, x, y),
+              health, maxHealth: PLAYER_MAX_HEALTH, alive: health > 0,
+            });
+          }
+
+          for (const sc of scavsRef.current) {
+            actors.push({
+              id: `scav:${sc.id}`, kind: "scav",
+              x: sc.posX / FIXED_ONE, y: sc.posY / FIXED_ONE,
+              heading: (sc.heading / 256) * Math.PI * 2,
+              health: sc.health, maxHealth: SCAV_MAX_HEALTH, alive: sc.health > 0,
+            });
+          }
+
+          // Derive damage + death events by diffing against the previous frame.
+          const damageEvents: DamageEvent[] = [];
+          const deathEvents: DeathEvent[] = [];
+          const seen = new Set<string>();
+          for (const a of actors) {
+            seen.add(a.id);
+            const prevH = prevHealthRef.current.get(a.id);
+            if (prevH !== undefined && a.health < prevH) {
+              damageEvents.push({ id: a.id, x: a.x, y: a.y, amount: prevH - a.health, targetKind: a.kind });
+            }
+            if (prevH !== undefined && prevH > 0 && !a.alive) {
+              deathEvents.push({ id: a.id, kind: a.kind, x: a.x, y: a.y });
+            }
+            prevHealthRef.current.set(a.id, a.health);
+          }
+          // Scavs that vanished from the list are dead (the server drops them).
+          for (const key of aliveKeysRef.current) {
+            if (seen.has(key) || !key.startsWith("scav:")) continue;
+            const p = prevPosRef.current.get(key) ?? { x: 50, y: 50 };
+            deathEvents.push({ id: key, kind: "scav", x: p.x, y: p.y });
+            prevHealthRef.current.delete(key);
+          }
+          aliveKeysRef.current = new Set(actors.filter((a) => a.alive).map((a) => a.id));
+          for (const a of actors) prevPosRef.current.set(a.id, { x: a.x, y: a.y });
+
+          // Drain queued shots (broadcast scav shots + local player shots).
+          const shots = shotQueueRef.current;
+          shotQueueRef.current = [];
+
+          // Kill feed entries for any deaths this frame.
+          if (deathEvents.length > 0) {
+            const adds = deathEvents.map((d) => ({
+              key: killCounterRef.current++,
+              text:
+                d.kind === "scav" ? "Scav eliminated"
+                : d.kind === "enemy" ? "Enemy down"
+                : "You were eliminated",
+              born: now,
+            }));
+            setKillFeed((prev) => [...prev, ...adds].slice(-6));
+          }
+
           setRenderState({
             size: CANVAS_SIZE,
             localX,
             localY,
-            remotes,
             loot: lootRef.current,
-            scavs,
             aim,
-            tracers,
+            actors,
+            shots,
+            damageEvents,
+            deathEvents,
           });
 
           setDiagState({
@@ -349,8 +435,8 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
       const aimY = Math.round((world.y - localY) * FIXED_ONE);
       c.sendShoot(gc.latest_tick(), aimX, aimY);
 
-      // Visual tracer from the player toward the aim point.
-      tracersRef.current.push({ fromX: localX, fromY: localY, toX: world.x, toY: world.y, age: 0 });
+      // Player's own shot — the 3D renderer's TracerPool reads the shot queue.
+      shotQueueRef.current.push({ fromX: localX, fromY: localY, toX: world.x, toY: world.y, kind: "player" });
     };
 
     container.addEventListener("mousemove", onMouseMove);
@@ -360,6 +446,14 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
       container.removeEventListener("mousedown", onMouseDown);
     };
   }, [status]);
+
+  // Age out kill-feed entries after a few seconds.
+  useEffect(() => {
+    const id = setInterval(() => {
+      setKillFeed((prev) => prev.filter((e) => performance.now() - e.born < 4000));
+    }, 1000);
+    return () => clearInterval(id);
+  }, []);
 
   if (status === "loading" || status === "connecting") {
     return (
@@ -386,7 +480,7 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
         ref={canvasContainerRef}
         style={{ position: "relative", flexShrink: 0, cursor: "crosshair" }}
       >
-        <GameView ref={gameViewRef} state={renderState} mode={renderMode} />
+        <GameView ref={gameViewRef} state={renderState} />
         {inExtract && (
           <div
             style={{
@@ -441,6 +535,41 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
         >
           Exit
         </button>
+        {killFeed.length > 0 && (
+          <div
+            style={{
+              position: "absolute",
+              top: 48,
+              right: 8,
+              display: "flex",
+              flexDirection: "column",
+              gap: 4,
+              alignItems: "flex-end",
+              pointerEvents: "none",
+            }}
+          >
+            {killFeed.map((e) => {
+              const isLocal = e.text.startsWith("You");
+              return (
+                <div
+                  key={e.key}
+                  style={{
+                    background: "rgba(8,10,16,0.72)",
+                    color: isLocal ? "#ff6a6a" : "#ff6ad5",
+                    border: `1px solid ${isLocal ? "rgba(255,80,80,0.5)" : "rgba(255,46,160,0.5)"}`,
+                    padding: "2px 8px",
+                    borderRadius: 3,
+                    fontFamily: "ui-monospace, monospace",
+                    fontSize: "0.78rem",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {e.text}
+                </div>
+              );
+            })}
+          </div>
+        )}
         <Hud />
       </div>
 

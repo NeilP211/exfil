@@ -23,6 +23,13 @@ const (
 	TypeLootState      uint8 = 0x23
 	TypeInventoryState uint8 = 0x24
 	TypeScavState      uint8 = 0x25
+	TypeShotEvents     uint8 = 0x26
+)
+
+// ShooterKind tags who fired a shot in a ShotEvents message.
+const (
+	ShooterPlayer uint8 = 0
+	ShooterScav   uint8 = 1
 )
 
 var errBadMessage = errors.New("protocol: malformed message")
@@ -411,12 +418,14 @@ func DecodeDeltaSnapshot(b []byte) (DeltaSnapshot, error) {
 
 // --- ScavState ---
 
-// ScavEntry is one living AI scav.
+// ScavEntry is one living AI scav. Heading is the scav's facing angle quantized
+// to 0..255 (↦ 0..2π), used for the facing indicator client-side.
 type ScavEntry struct {
-	ID     uint32
-	PosX   int32
-	PosY   int32
-	Health int32
+	ID      uint32
+	PosX    int32
+	PosY    int32
+	Health  int32
+	Heading uint8
 }
 
 // ScavState lists the living scavs.
@@ -424,8 +433,11 @@ type ScavState struct {
 	Scavs []ScavEntry
 }
 
+// scavEntrySize is the wire size of one ScavEntry: id(4)+posX(4)+posY(4)+health(4)+heading(1).
+const scavEntrySize = 17
+
 func EncodeScavState(s ScavState) []byte {
-	b := make([]byte, 2+16*len(s.Scavs))
+	b := make([]byte, 2+scavEntrySize*len(s.Scavs))
 	b[0] = TypeScavState
 	b[1] = uint8(len(s.Scavs))
 	off := 2
@@ -434,7 +446,8 @@ func EncodeScavState(s ScavState) []byte {
 		binary.LittleEndian.PutUint32(b[off+4:], uint32(e.PosX))
 		binary.LittleEndian.PutUint32(b[off+8:], uint32(e.PosY))
 		binary.LittleEndian.PutUint32(b[off+12:], uint32(e.Health))
-		off += 16
+		b[off+16] = e.Heading
+		off += scavEntrySize
 	}
 	return b
 }
@@ -444,19 +457,80 @@ func DecodeScavState(b []byte) (ScavState, error) {
 		return ScavState{}, errBadMessage
 	}
 	count := int(b[1])
-	if len(b) != 2+16*count {
+	if len(b) != 2+scavEntrySize*count {
 		return ScavState{}, errBadMessage
 	}
 	s := ScavState{Scavs: make([]ScavEntry, count)}
 	off := 2
 	for i := 0; i < count; i++ {
 		s.Scavs[i] = ScavEntry{
-			ID:     binary.LittleEndian.Uint32(b[off:]),
-			PosX:   int32(binary.LittleEndian.Uint32(b[off+4:])),
-			PosY:   int32(binary.LittleEndian.Uint32(b[off+8:])),
-			Health: int32(binary.LittleEndian.Uint32(b[off+12:])),
+			ID:      binary.LittleEndian.Uint32(b[off:]),
+			PosX:    int32(binary.LittleEndian.Uint32(b[off+4:])),
+			PosY:    int32(binary.LittleEndian.Uint32(b[off+8:])),
+			Health:  int32(binary.LittleEndian.Uint32(b[off+12:])),
+			Heading: b[off+16],
 		}
-		off += 16
+		off += scavEntrySize
+	}
+	return s, nil
+}
+
+// --- ShotEvents ---
+
+// ShotEvent is one shot fired this broadcast tick (a player's or a scav's),
+// in raw Q16.16 world coordinates. Carried so all clients can render tracers
+// and muzzle flashes, including misses.
+type ShotEvent struct {
+	FromX       int32
+	FromY       int32
+	ToX         int32
+	ToY         int32
+	ShooterKind uint8
+}
+
+// ShotEvents lists the shots fired since the last broadcast.
+type ShotEvents struct {
+	Shots []ShotEvent
+}
+
+// shotEventSize is the wire size of one ShotEvent: from(8)+to(8)+kind(1).
+const shotEventSize = 17
+
+func EncodeShotEvents(s ShotEvents) []byte {
+	b := make([]byte, 2+shotEventSize*len(s.Shots))
+	b[0] = TypeShotEvents
+	b[1] = uint8(len(s.Shots))
+	off := 2
+	for _, e := range s.Shots {
+		binary.LittleEndian.PutUint32(b[off:], uint32(e.FromX))
+		binary.LittleEndian.PutUint32(b[off+4:], uint32(e.FromY))
+		binary.LittleEndian.PutUint32(b[off+8:], uint32(e.ToX))
+		binary.LittleEndian.PutUint32(b[off+12:], uint32(e.ToY))
+		b[off+16] = e.ShooterKind
+		off += shotEventSize
+	}
+	return b
+}
+
+func DecodeShotEvents(b []byte) (ShotEvents, error) {
+	if len(b) < 2 || b[0] != TypeShotEvents {
+		return ShotEvents{}, errBadMessage
+	}
+	count := int(b[1])
+	if len(b) != 2+shotEventSize*count {
+		return ShotEvents{}, errBadMessage
+	}
+	s := ShotEvents{Shots: make([]ShotEvent, count)}
+	off := 2
+	for i := 0; i < count; i++ {
+		s.Shots[i] = ShotEvent{
+			FromX:       int32(binary.LittleEndian.Uint32(b[off:])),
+			FromY:       int32(binary.LittleEndian.Uint32(b[off+4:])),
+			ToX:         int32(binary.LittleEndian.Uint32(b[off+8:])),
+			ToY:         int32(binary.LittleEndian.Uint32(b[off+12:])),
+			ShooterKind: b[off+16],
+		}
+		off += shotEventSize
 	}
 	return s, nil
 }

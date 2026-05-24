@@ -13,5 +13,3 @@ export interface GameRenderer {
   /** Release GPU/DOM resources. */
   dispose(): void;
 }
-
-export type RendererMode = "2d" | "3d";
