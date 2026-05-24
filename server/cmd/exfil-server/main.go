@@ -29,7 +29,8 @@ func main() {
 	defer stop()
 	go driver.Run(ctx)
 
-	// Tick the server-side AI scavs at 64Hz against the live world.
+	// Tick the server-side AI scavs and extraction holds at 64Hz against the
+	// live world.
 	go func() {
 		t := time.NewTicker(time.Second / 64)
 		defer t.Stop()
@@ -39,6 +40,7 @@ func main() {
 				return
 			case <-t.C:
 				h.TickScavs()
+				h.TickExtraction()
 			}
 		}
 	}()

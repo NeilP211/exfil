@@ -12,6 +12,7 @@ export const TYPE_LOOT_STATE = 0x23;
 export const TYPE_INVENTORY_STATE = 0x24;
 export const TYPE_SCAV_STATE = 0x25;
 export const TYPE_SHOT_EVENTS = 0x26;
+export const TYPE_EXTRACTING = 0x27;
 
 /** ShooterKind values inside a ShotEvents frame. */
 export const SHOOTER_PLAYER = 0;
@@ -139,6 +140,17 @@ export function decodeHit(frame: Uint8Array): Hit {
     damage: dv.getInt32(3, true),
     targetHealth: dv.getInt32(7, true),
   };
+}
+
+export interface ExtractionState {
+  /** 0..1 fraction of the extraction hold completed. */
+  progress: number;
+  /** True once the player has fully extracted. */
+  done: boolean;
+}
+
+export function decodeExtractionState(frame: Uint8Array): ExtractionState {
+  return { progress: frame[1] / 255, done: frame[2] === 1 };
 }
 
 export interface LootEntry {

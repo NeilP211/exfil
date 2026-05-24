@@ -6,6 +6,7 @@ import {
   decodeHit,
   decodeInventoryState,
   decodeLootState,
+  decodeExtractionState,
   decodeScavState,
   decodeShotEvents,
   decodeWelcome,
@@ -16,6 +17,7 @@ import {
   encodeSnapshotAck,
   messageType,
   TYPE_DELTA_SNAPSHOT,
+  TYPE_EXTRACTING,
   TYPE_HIT,
   TYPE_INVENTORY_STATE,
   TYPE_LOOT_STATE,
@@ -23,6 +25,7 @@ import {
   TYPE_SHOT_EVENTS,
   TYPE_WELCOME,
   type DeltaSnapshot,
+  type ExtractionState,
   type Hit,
   type LootEntry,
   type ScavEntry,
@@ -56,6 +59,7 @@ export interface GameHandlers {
   onInventory: (items: number[]) => void;
   onScavs: (scavs: ScavEntry[]) => void;
   onShotEvents: (shots: ShotEvent[]) => void;
+  onExtraction: (state: ExtractionState) => void;
   onClose: () => void;
 }
 
@@ -113,6 +117,9 @@ export class GameConnection {
         break;
       case TYPE_SHOT_EVENTS:
         this.handlers.onShotEvents(decodeShotEvents(frame));
+        break;
+      case TYPE_EXTRACTING:
+        this.handlers.onExtraction(decodeExtractionState(frame));
         break;
     }
   }

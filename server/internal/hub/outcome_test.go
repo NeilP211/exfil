@@ -32,6 +32,56 @@ func TestOutcomePlayerExtractsInOpenZone(t *testing.T) {
 	}
 }
 
+func TestExtractionRequiresHold(t *testing.T) {
+	h := NewHub(game.NewLoop())
+	c, _ := h.Join()
+	z := gamemap.ExtractionZones()[1] // south, open from tick 0
+	cx := (int32(z.MinX) + int32(z.MaxX)) / 2 >> 16
+	cy := (int32(z.MinY) + int32(z.MaxY)) / 2 >> 16
+	h.Loop().SetPosForTest(c.Slot, cx, cy)
+
+	// A single tick in the zone starts progress but does not complete.
+	h.TickExtraction()
+	if _, done := h.ExtractionStatusOf(c); done {
+		t.Fatal("extraction must not complete after a single tick")
+	}
+	if h.OutcomeOf(c) != InProgress {
+		t.Fatal("should still be in progress mid-hold")
+	}
+
+	// Holding the full duration extracts.
+	for i := 0; i < ExtractHoldTicks; i++ {
+		h.TickExtraction()
+	}
+	if _, done := h.ExtractionStatusOf(c); !done {
+		t.Fatal("extraction should complete after the full hold")
+	}
+	if h.OutcomeOf(c) != Extracted {
+		t.Fatalf("outcome should be Extracted, got %v", h.OutcomeOf(c))
+	}
+}
+
+func TestExtractionResetsWhenLeavingZone(t *testing.T) {
+	h := NewHub(game.NewLoop())
+	c, _ := h.Join()
+	z := gamemap.ExtractionZones()[1]
+	cx := (int32(z.MinX) + int32(z.MaxX)) / 2 >> 16
+	cy := (int32(z.MinY) + int32(z.MaxY)) / 2 >> 16
+	h.Loop().SetPosForTest(c.Slot, cx, cy)
+	for i := 0; i < 50; i++ {
+		h.TickExtraction()
+	}
+	if p, _ := h.ExtractionStatusOf(c); p == 0 {
+		t.Fatal("progress should have accumulated while in the zone")
+	}
+	// Step out to the (clear) arena centre: progress resets.
+	h.Loop().SetPosForTest(c.Slot, 100, 100)
+	h.TickExtraction()
+	if p, _ := h.ExtractionStatusOf(c); p != 0 {
+		t.Fatalf("leaving the zone should reset progress, got %d", p)
+	}
+}
+
 func TestOutcomeInProgressByDefault(t *testing.T) {
 	h := NewHub(game.NewLoop())
 	c, _ := h.Join()

@@ -31,6 +31,7 @@ type Hub struct {
 	field       *loot.LootField
 	inventories [sim.MaxPlayers]*loot.Inventory
 	outcomes    [sim.MaxPlayers]Outcome
+	extractHold [sim.MaxPlayers]int // ticks held in an open extraction zone
 	scavs       *scav.Field
 
 	// shotLog is a rolling buffer of scav shots fired, broadcast to clients so
