@@ -118,6 +118,17 @@ func TestScavPathsAroundWall(t *testing.T) {
 	}
 }
 
+func TestScavShotBlockedByWall(t *testing.T) {
+	// Scav behind the y[63,68] grid wall; a shot fired through the wall from the
+	// other side must not hit it.
+	fld := NewField([]Spawn{{PosX: f(50), PosY: f(80)}}, 1)
+	id := fld.Alive()[0].ID
+	// Fire from (50,55) straight down (+y) at the scav; the wall is between them.
+	if hitID, _, ok := fld.ResolveShot(f(50), f(55), f(0), f(1), f(60)); ok && hitID == id {
+		t.Fatal("a shot through a wall must not hit the scav")
+	}
+}
+
 func TestScavShotKillsScav(t *testing.T) {
 	fld := NewField([]Spawn{{PosX: f(100), PosY: f(100)}}, 1)
 	id := fld.Alive()[0].ID

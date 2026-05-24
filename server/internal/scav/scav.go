@@ -212,6 +212,10 @@ func (fld *Field) ResolveShot(ox, oy, dx, dy, maxRange fixedp.Fixed) (uint32, bo
 		if !hit.RayHitsCircle(ox, oy, dx, dy, s.PosX, s.PosY, hit.PlayerRadius, maxRange) {
 			continue
 		}
+		// A wall between shooter and scav blocks the shot (line of sight).
+		if !lineOfSight(ox, oy, s.PosX, s.PosY) {
+			continue
+		}
 		ddx := s.PosX.Sub(ox)
 		ddy := s.PosY.Sub(oy)
 		d := ddx.Mul(ddx).Add(ddy.Mul(ddy))

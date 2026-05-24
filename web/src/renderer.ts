@@ -15,6 +15,65 @@ export const EXTRACTION_ZONES: [number, number, number, number][] = [
   [88, 184, 112, 196], // south
 ];
 
+/**
+ * Map walls [minX, minY, maxX, maxY] in world units. Mirrors the server sim
+ * (SIMULATION.md, SIM_VERSION 4) and is the single source the 3D scene and the
+ * tracer-clipping use.
+ */
+export const WALLS: [number, number, number, number][] = [
+  [63, 0, 68, 23],
+  [63, 41, 68, 91],
+  [63, 109, 68, 159],
+  [63, 177, 68, 200],
+  [132, 0, 137, 23],
+  [132, 41, 137, 91],
+  [132, 109, 137, 159],
+  [132, 177, 137, 200],
+  [0, 63, 91, 68],
+  [109, 63, 200, 68],
+  [0, 132, 91, 137],
+  [109, 132, 200, 137],
+  [82, 82, 92, 92],
+  [108, 108, 118, 118],
+  [28, 28, 40, 40],
+  [160, 28, 172, 40],
+  [28, 160, 40, 172],
+  [160, 160, 172, 172],
+];
+
+/** True if the world-unit point (x, y) lies inside any wall. */
+export function pointInWall(x: number, y: number): boolean {
+  for (const [minX, minY, maxX, maxY] of WALLS) {
+    if (x >= minX && x <= maxX && y >= minY && y <= maxY) return true;
+  }
+  return false;
+}
+
+/**
+ * Clip the segment from (fromX,fromY) toward (toX,toY) at the first wall it
+ * enters, sampling at ~1-unit steps. Returns the point just before the wall so
+ * a shot tracer stops at cover instead of drawing straight through it; returns
+ * the original end point when the path is clear.
+ */
+export function clipRayToWalls(
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+): { x: number; y: number } {
+  const dx = toX - fromX;
+  const dy = toY - fromY;
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy)));
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    if (pointInWall(fromX + dx * t, fromY + dy * t)) {
+      const tb = (i - 1) / steps;
+      return { x: fromX + dx * tb, y: fromY + dy * tb };
+    }
+  }
+  return { x: toX, y: toY };
+}
+
 export interface ScreenPoint {
   x: number;
   y: number;
