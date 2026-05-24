@@ -12,15 +12,15 @@ use exfil_sim::rng::Pcg32;
 use exfil_sim::step::step;
 use exfil_sim::world::{PlayerInput, PlayerState, WorldState, MAX_PLAYERS};
 
-/// Starting positions, in whole units, each just outside a map wall (see
-/// protocol/SIMULATION.md, SIM_VERSION 3) so a random walk keeps colliding.
+/// Starting positions, in whole units, each just outside a maze wall (see
+/// protocol/SIMULATION.md, SIM_VERSION 4) so a random walk keeps colliding.
 const SPAWNS: [(i32, i32); MAX_PLAYERS] = [
-    (48, 70),  // left of W1   [50,50,58,92]
-    (60, 48),  // above W2     [50,50,92,58]
-    (140, 70), // left of W3   [142,50,150,92]
-    (140, 48), // above W4     [108,50,150,58]
-    (48, 130), // left of W5   [50,108,58,150]
-    (60, 152), // below W6     [50,142,92,150]
+    (60, 70),  // left of the x[63,68] grid wall
+    (70, 60),  // above the y[63,68] grid wall
+    (129, 70), // left of the x[132,137] grid wall
+    (130, 60), // above the y[63,68] grid wall (right segment)
+    (60, 130), // above the y[132,137] grid wall
+    (78, 85),  // left of the centre pillar [82,82,92,92]
 ];
 
 fn main() {

@@ -49,9 +49,9 @@ func TestShotBlockedByWall(t *testing.T) {
 	loop := NewLoop()
 	loop.AddPlayer(0)
 	loop.AddPlayer(1)
-	// Wall W2 [50,50,92,58] sits between shooter (60,45) and target (60,80).
-	loop.SetPosForTest(0, 60, 45)
-	loop.SetPosForTest(1, 60, 80)
+	// The y[63,68] grid wall sits between shooter (50,55) and target (50,80).
+	loop.SetPosForTest(0, 50, 55)
+	loop.SetPosForTest(1, 50, 80)
 	loop.Tick()
 	if _, ok := loop.ResolveShot(0, protocol.Shoot{
 		ViewTick: loop.World().Tick, AimX: 0, AimY: 65536,

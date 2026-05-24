@@ -4,7 +4,7 @@ This document fixes every detail the deterministic simulation depends on.
 The Rust (`sim` crate) and Go (`server`) implementations MUST both obey it.
 A change here is a breaking change and bumps `SIM_VERSION`.
 
-`SIM_VERSION = 3`
+`SIM_VERSION = 4`
 
 ## Fixed-point math
 
@@ -56,24 +56,36 @@ Iteration over players is always ascending slot order.
 `pos.y (i32)`, `health (i32)`. FNV-1a offset basis `14695981039346656037`,
 prime `1099511628211`.
 
-## Map walls (SIM_VERSION 3)
+## Map walls (SIM_VERSION 4)
 
-The arena contains a fixed set of axis-aligned wall rectangles. A player may
-not occupy a point strictly inside a wall. Eight segments form an outer ring
-around a central spawn room (interior ~`[58,142]^2`) with four ~16u-wide
-doorway gaps (north/south/east/west) to peek around. Walls, in whole units as
-`[min_x, min_y, max_x, max_y]`:
+The arena contains a fixed set of axis-aligned wall rectangles. A player may not
+occupy a point strictly inside a wall. The layout is a 3x3 grid of rooms formed
+by two vertical grid lines (`x in [63,68]` and `x in [132,137]`) and two
+horizontal grid lines (`y in [63,68]` and `y in [132,137]`), each broken with
+~18u doorway gaps, plus six interior cover pillars — a maze of corridors and
+corners. Walls, in whole units as `[min_x, min_y, max_x, max_y]`:
 
-1. `[50, 50, 58, 92]`    — top-left vertical
-2. `[50, 50, 92, 58]`    — top-left horizontal
-3. `[142, 50, 150, 92]`  — top-right vertical
-4. `[108, 50, 150, 58]`  — top-right horizontal
-5. `[50, 108, 58, 150]`  — bottom-left vertical
-6. `[50, 142, 92, 150]`  — bottom-left horizontal
-7. `[142, 108, 150, 150]` — bottom-right vertical
-8. `[108, 142, 150, 150]` — bottom-right horizontal
+1.  `[63, 0, 68, 23]`
+2.  `[63, 41, 68, 91]`
+3.  `[63, 109, 68, 159]`
+4.  `[63, 177, 68, 200]`
+5.  `[132, 0, 137, 23]`
+6.  `[132, 41, 137, 91]`
+7.  `[132, 109, 137, 159]`
+8.  `[132, 177, 137, 200]`
+9.  `[0, 63, 91, 68]`
+10. `[109, 63, 200, 68]`
+11. `[0, 132, 91, 137]`
+12. `[109, 132, 200, 137]`
+13. `[82, 82, 92, 92]`
+14. `[108, 108, 118, 118]`
+15. `[28, 28, 40, 40]`
+16. `[160, 28, 172, 40]`
+17. `[28, 160, 40, 172]`
+18. `[160, 160, 172, 172]`
 
-The arena centre `(100, 100)` — the player spawn point — is clear of all walls.
+The arena centre `(100, 100)` — the player spawn point — is clear of all walls,
+and the centre room has four doorways (north/south/east/west).
 
 ### Collision (replaces the clamp step of movement)
 

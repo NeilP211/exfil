@@ -54,18 +54,18 @@ func NewHub(loop *game.Loop) *Hub {
 	return h
 }
 
-// defaultScavSpawns places scavs in the outer ring beyond each doorway and in
-// the far corners — all well outside the player's spawn aggro radius (40u from
-// the centre at (100,100)), so you get breathing room and engage by peeking a
-// doorway corner rather than getting instantly swarmed.
+// defaultScavSpawns places scavs in the maze's outer rooms — one per cardinal
+// room plus two corner rooms — all well outside the player's spawn aggro radius
+// (40u from the centre at (100,100)), so you engage by peeking a doorway corner
+// rather than getting instantly swarmed. (Connectivity is asserted by a test.)
 func defaultScavSpawns() []scav.Spawn {
 	return []scav.Spawn{
-		{PosX: fixedp.FromInt(100), PosY: fixedp.FromInt(30)},  // beyond north doorway (~70u)
-		{PosX: fixedp.FromInt(100), PosY: fixedp.FromInt(170)}, // beyond south doorway (~70u)
-		{PosX: fixedp.FromInt(30), PosY: fixedp.FromInt(100)},  // beyond west doorway (~70u)
-		{PosX: fixedp.FromInt(170), PosY: fixedp.FromInt(100)}, // beyond east doorway (~70u)
-		{PosX: fixedp.FromInt(30), PosY: fixedp.FromInt(30)},   // NW corner (~99u)
-		{PosX: fixedp.FromInt(170), PosY: fixedp.FromInt(170)}, // SE corner (~99u)
+		{PosX: fixedp.FromInt(100), PosY: fixedp.FromInt(35)},  // north room (guards north doorway/zone)
+		{PosX: fixedp.FromInt(100), PosY: fixedp.FromInt(165)}, // south room
+		{PosX: fixedp.FromInt(32), PosY: fixedp.FromInt(100)},  // west room
+		{PosX: fixedp.FromInt(168), PosY: fixedp.FromInt(100)}, // east room
+		{PosX: fixedp.FromInt(32), PosY: fixedp.FromInt(50)},   // NW room
+		{PosX: fixedp.FromInt(168), PosY: fixedp.FromInt(150)}, // SE room
 	}
 }
 

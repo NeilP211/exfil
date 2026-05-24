@@ -84,7 +84,7 @@ func TestScavShootsPlayerInRangeWithLineOfSight(t *testing.T) {
 }
 
 func TestScavHoldsFireThroughWall(t *testing.T) {
-	// Wall W2 [50,50,92,58] sits between this scav and the player.
+	// The y[63,68] grid wall sits between this scav and the player.
 	fld := NewField([]Spawn{{PosX: f(70), PosY: f(45)}}, 1)
 	players := []PlayerPos{{Slot: 0, X: f(70), Y: f(80), Alive: true}}
 	var shotCount int
