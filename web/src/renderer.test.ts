@@ -3,6 +3,7 @@ import {
   worldToScreen,
   zoneCenter,
   pointInZone,
+  clipRayToWalls,
   ARENA_UNITS,
   EXTRACTION_ZONES,
 } from "./renderer";
@@ -37,5 +38,19 @@ describe("extraction zones", () => {
   it("detects a point outside a zone", () => {
     expect(pointInZone(50, 50, EXTRACTION_ZONES[0])).toBe(false);
     expect(pointInZone(0, 0, EXTRACTION_ZONES[1])).toBe(false);
+  });
+});
+
+describe("clipRayToWalls", () => {
+  it("clips a shot tracer at the first wall (no shooting through walls)", () => {
+    // The x[63,68] grid wall (solid for y in [41,91]) is between these points.
+    const end = clipRayToWalls(50, 70, 90, 70);
+    expect(end.x).toBeGreaterThan(50);
+    expect(end.x).toBeLessThan(63); // stops before entering the wall
+  });
+
+  it("returns the full endpoint when the path is clear", () => {
+    // Open ground in the north-west corner — no walls along this segment.
+    expect(clipRayToWalls(10, 10, 40, 10)).toEqual({ x: 40, y: 10 });
   });
 });
