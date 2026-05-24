@@ -81,7 +81,6 @@ export function Match({ serverUrl, onExit }: MatchProps) {
   const [interpTicks, setInterpTicks] = useState(6);
   const interpTicksRef = useRef(6);
   const [simLatencyMs, setSimLatencyMs] = useState(0);
-  const [controlsVisible, setControlsVisible] = useState(true);
 
   const changeInterp = useCallback((n: number) => {
     interpTicksRef.current = n;
@@ -526,21 +525,6 @@ export function Match({ serverUrl, onExit }: MatchProps) {
             Standing in EXTRACT — hold position
           </div>
         )}
-        <Diagnostics
-          pingMs={diagState.pingMs}
-          tickRate={64}
-          predictionErrorUnits={diagState.predictionError}
-          packetsPerSec={diagState.packetsPerSec}
-          peekersAdvantageMs={diagState.peekersAdvantageMs}
-        />
-        <NetcodeControls
-          interpTicks={interpTicks}
-          onInterpChange={changeInterp}
-          simLatencyMs={simLatencyMs}
-          onLatencyChange={changeLatency}
-          visible={controlsVisible}
-          onToggle={() => setControlsVisible((v) => !v)}
-        />
         {hitNote && (
           <div
             style={{
@@ -609,6 +593,22 @@ export function Match({ serverUrl, onExit }: MatchProps) {
       <div className="sidebar" style={{ display: "flex", flexDirection: "column" }}>
         <Scoreboard rows={scoreRows} />
         <Stash items={inventory} />
+        <div className="netcode-panel">
+          <h2>Netcode</h2>
+          <Diagnostics
+            pingMs={diagState.pingMs}
+            tickRate={64}
+            predictionErrorUnits={diagState.predictionError}
+            packetsPerSec={diagState.packetsPerSec}
+            peekersAdvantageMs={diagState.peekersAdvantageMs}
+          />
+          <NetcodeControls
+            interpTicks={interpTicks}
+            onInterpChange={changeInterp}
+            simLatencyMs={simLatencyMs}
+            onLatencyChange={changeLatency}
+          />
+        </div>
         <div style={{ padding: "0.5rem 1rem", fontSize: "0.75rem", color: "#666", marginTop: "auto" }}>
           <p style={{ margin: "0 0 2px" }}>LMB — shoot</p>
           <p style={{ margin: "0 0 2px" }}>WASD — move</p>
