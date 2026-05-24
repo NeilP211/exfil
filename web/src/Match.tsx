@@ -17,6 +17,7 @@ import { DiagnosticsTracker } from "./diagnostics";
 import { GameView, type GameViewHandle } from "./components/GameView";
 import { Hud } from "./components/Hud";
 import { Diagnostics } from "./components/Diagnostics";
+import { NetcodeControls } from "./components/NetcodeControls";
 import { Scoreboard } from "./components/Scoreboard";
 import { Stash } from "./components/Stash";
 import { nearestLoot } from "./gameHelpers";
@@ -34,7 +35,6 @@ const PICKUP_RANGE_WU = 3; // world units
 
 interface MatchProps {
   serverUrl: string;
-  interpTicks: number;
   onExit: () => void;
 }
 
@@ -45,7 +45,7 @@ interface DiagState {
   peekersAdvantageMs: number;
 }
 
-export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
+export function Match({ serverUrl, onExit }: MatchProps) {
   const [renderState, setRenderState] = useState<RenderState>({
     size: CANVAS_SIZE,
     localX: 50,
@@ -75,6 +75,22 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
 
   // Inventory: list of item-type ids for the local player.
   const [inventory, setInventory] = useState<number[]>([]);
+
+  // Live netcode knobs. State drives the slider UI; refs are read by the render
+  // loop / connection so dragging never re-runs the connection effect.
+  const [interpTicks, setInterpTicks] = useState(6);
+  const interpTicksRef = useRef(6);
+  const [simLatencyMs, setSimLatencyMs] = useState(0);
+  const [controlsVisible, setControlsVisible] = useState(true);
+
+  const changeInterp = useCallback((n: number) => {
+    interpTicksRef.current = n;
+    setInterpTicks(n);
+  }, []);
+  const changeLatency = useCallback((n: number) => {
+    connRef.current?.setSimLatency(n);
+    setSimLatencyMs(n);
+  }, []);
 
   // Transient hit notification: "Hit slot N" shown briefly.
   const [hitNote, setHitNote] = useState<string | null>(null);
@@ -172,6 +188,7 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
         onSnapshot(_frame, delta) {
           if (destroyed || !gameClientRef.current) return;
           gameClientRef.current.apply_snapshot(_frame);
+          diag.recordAck(delta.ackSeq, performance.now());
           diag.recordPacket(performance.now());
           // Track which slots are currently occupied and update health.
           const hmap = healthMapRef.current;
@@ -239,6 +256,7 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
         if (keys.has("KeyS") || keys.has("ArrowDown")) moveY += 1;
         const seq = gc.predict(moveX, moveY);
         c.sendInputWithSeq(seq, moveX, moveY);
+        diag.recordInputSent(seq, performance.now());
       }, 16);
 
       // 4. rAF render loop.
@@ -246,7 +264,7 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
         if (destroyed) return;
         const gc = gameClientRef.current;
         if (gc) {
-          const renderTick = gc.latest_tick() - interpTicks;
+          const renderTick = gc.latest_tick() - interpTicksRef.current;
           const localSlot = localSlotRef.current;
 
           const now = performance.now();
@@ -374,7 +392,7 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
             pingMs: diagT.pingDisplayMs(),
             packetsPerSec: diagT.packetsPerSecond(now),
             predictionError: gc.last_correction(),
-            peekersAdvantageMs: diagT.peekersAdvantageMs(interpTicks),
+            peekersAdvantageMs: diagT.peekersAdvantageMs(interpTicksRef.current),
           });
         }
         rafId = requestAnimationFrame(tick);
@@ -400,7 +418,7 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
       gameClientRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serverUrl, interpTicks]);
+  }, [serverUrl]);
 
   // Attach the canvas aim/shoot mouse listeners once the match is playing, so
   // the canvas container actually exists when we wire them.
@@ -508,6 +526,14 @@ export function Match({ serverUrl, interpTicks, onExit }: MatchProps) {
           predictionErrorUnits={diagState.predictionError}
           packetsPerSec={diagState.packetsPerSec}
           peekersAdvantageMs={diagState.peekersAdvantageMs}
+        />
+        <NetcodeControls
+          interpTicks={interpTicks}
+          onInterpChange={changeInterp}
+          simLatencyMs={simLatencyMs}
+          onLatencyChange={changeLatency}
+          visible={controlsVisible}
+          onToggle={() => setControlsVisible((v) => !v)}
         />
         {hitNote && (
           <div

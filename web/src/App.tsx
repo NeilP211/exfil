@@ -14,7 +14,6 @@ export function App() {
       ) : (
         <Match
           serverUrl={serverUrl}
-          interpTicks={6}
           onExit={() => setInMatch(false)}
         />
       )}
