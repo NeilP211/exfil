@@ -82,6 +82,20 @@ func TestExtractionResetsWhenLeavingZone(t *testing.T) {
 	}
 }
 
+func TestJoinResetsStaleOutcome(t *testing.T) {
+	h := NewHub(game.NewLoop())
+	c, _ := h.Join()
+	h.SetOutcomeForTest(c.Slot, Extracted)
+	h.Leave(c)
+	c2, _ := h.Join() // reuses the freed slot
+	if h.OutcomeOf(c2) != InProgress {
+		t.Fatalf("a reused slot must start a fresh raid (InProgress), got %v", h.OutcomeOf(c2))
+	}
+	if p, done := h.ExtractionStatusOf(c2); done || p != 0 {
+		t.Fatalf("a reused slot must start with no extraction progress (got progress=%d done=%v)", p, done)
+	}
+}
+
 func TestOutcomeInProgressByDefault(t *testing.T) {
 	h := NewHub(game.NewLoop())
 	c, _ := h.Join()

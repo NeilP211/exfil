@@ -83,6 +83,12 @@ func (h *Hub) Join() (*Client, error) {
 		return nil, ErrGameFull
 	}
 	h.loop.AddPlayer(slot)
+	// Start a fresh raid for this slot: clear any prior match state left behind
+	// by a previous player (otherwise a reused slot inherits e.g. an Extracted
+	// outcome and the new client is told it has already extracted).
+	h.outcomes[slot] = InProgress
+	h.extractHold[slot] = 0
+	h.inventories[slot] = loot.NewInventory(loot.InventoryCapacity)
 	return &Client{Slot: slot}, nil
 }
 

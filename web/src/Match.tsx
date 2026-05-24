@@ -62,6 +62,10 @@ export function Match({ serverUrl, onExit }: MatchProps) {
   const [inExtract, setInExtract] = useState(false);
   // Server-authoritative extraction hold progress (0..1).
   const [extractProgress, setExtractProgress] = useState(0);
+  // Set once the local player is eliminated; drives the death overlay + auto
+  // return to the lobby.
+  const [dead, setDead] = useState(false);
+  const deadRef = useRef(false);
 
   const [diagState, setDiagState] = useState<DiagState>({
     pingMs: 0,
@@ -317,6 +321,10 @@ export function Match({ serverUrl, onExit }: MatchProps) {
             : headingRef.current.get("local") ?? 0;
           headingRef.current.set("local", localHeading);
           const localHealth = healthMapRef.current.get(localSlot) ?? PLAYER_MAX_HEALTH;
+          if (localHealth <= 0 && !deadRef.current) {
+            deadRef.current = true;
+            setDead(true); // eliminated — trigger the death overlay
+          }
           actors.push({
             id: "local", kind: "local", x: localX, y: localY, heading: localHeading,
             health: localHealth, maxHealth: PLAYER_MAX_HEALTH, alive: localHealth > 0,
@@ -485,6 +493,13 @@ export function Match({ serverUrl, onExit }: MatchProps) {
     return () => clearInterval(id);
   }, []);
 
+  // On death, show the overlay briefly, then return to the lobby.
+  useEffect(() => {
+    if (!dead) return;
+    const id = setTimeout(() => onExit(), 2800);
+    return () => clearTimeout(id);
+  }, [dead, onExit]);
+
   if (status === "loading" || status === "connecting") {
     return (
       <div className="screen" style={{ position: "relative" }}>
@@ -613,6 +628,27 @@ export function Match({ serverUrl, onExit }: MatchProps) {
                 </div>
               );
             })}
+          </div>
+        )}
+        {dead && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              background: "rgba(6,8,12,0.66)",
+              fontFamily: "ui-monospace, monospace",
+              pointerEvents: "none",
+            }}
+          >
+            <div style={{ color: "#ff5a5a", fontSize: "2rem", fontWeight: 700, letterSpacing: "0.08em" }}>
+              YOU WERE ELIMINATED
+            </div>
+            <div style={{ color: "#9aa3b2", fontSize: "0.9rem" }}>Returning to lobby…</div>
           </div>
         )}
         <Hud />
