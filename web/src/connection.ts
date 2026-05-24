@@ -37,6 +37,17 @@ export function worldUnits(fixed: number): number {
   return fixed / FIXED_ONE;
 }
 
+/** Run `fn` after a one-way network delay. A zero delay runs synchronously so
+ * the no-latency path adds no macrotask hop. Equal delays fire FIFO, preserving
+ * message order. */
+export function scheduleWithLatency(fn: () => void, oneWayMs: number): void {
+  if (oneWayMs <= 0) {
+    fn();
+    return;
+  }
+  setTimeout(fn, oneWayMs);
+}
+
 export interface GameHandlers {
   onWelcome: (slot: number, tick: number) => void;
   onSnapshot: (frame: Uint8Array, delta: DeltaSnapshot) => void;
@@ -51,13 +62,28 @@ export interface GameHandlers {
 export class GameConnection {
   private ws: WebSocket;
   private seq = 0;
+  private simLatencyMs = 0;
 
   constructor(url: string, private handlers: GameHandlers) {
     this.ws = new WebSocket(url);
     this.ws.binaryType = "arraybuffer";
-    this.ws.onopen = () => this.ws.send(encodeHello());
+    this.ws.onopen = () => this.send(encodeHello());
     this.ws.onclose = () => this.handlers.onClose();
-    this.ws.onmessage = (ev) => this.route(new Uint8Array(ev.data as ArrayBuffer));
+    this.ws.onmessage = (ev) => {
+      const frame = new Uint8Array(ev.data as ArrayBuffer);
+      scheduleWithLatency(() => this.route(frame), this.simLatencyMs / 2);
+    };
+  }
+
+  /** Set the simulated round-trip latency in ms (injected half on each
+   * direction). 0 disables injection. */
+  setSimLatency(ms: number) {
+    this.simLatencyMs = Math.max(0, ms);
+  }
+
+  /** Send a frame, applying the outbound half of the simulated latency. */
+  private send(frame: Uint8Array) {
+    scheduleWithLatency(() => this.ws.send(frame), this.simLatencyMs / 2);
   }
 
   private route(frame: Uint8Array) {
@@ -70,7 +96,7 @@ export class GameConnection {
       case TYPE_DELTA_SNAPSHOT: {
         const d = decodeDeltaSnapshot(frame);
         this.handlers.onSnapshot(frame, d);
-        this.ws.send(encodeSnapshotAck(d.tick)); // ack for delta baselining
+        this.send(encodeSnapshotAck(d.tick)); // ack for delta baselining
         break;
       }
       case TYPE_HIT:
@@ -94,7 +120,7 @@ export class GameConnection {
   /** Send a movement input; returns the sequence number assigned. */
   sendInput(moveX: number, moveY: number): number {
     this.seq += 1;
-    this.ws.send(encodeInput(this.seq, moveX, moveY));
+    this.send(encodeInput(this.seq, moveX, moveY));
     return this.seq;
   }
 
@@ -104,19 +130,19 @@ export class GameConnection {
    * `predict()` — the same seq must reach the server for reconciliation.
    */
   sendInputWithSeq(seq: number, moveX: number, moveY: number) {
-    this.ws.send(encodeInput(seq, moveX, moveY));
+    this.send(encodeInput(seq, moveX, moveY));
   }
 
   /** Send a fire request aimed in direction (aimX, aimY) at view tick. */
   sendShoot(viewTick: number, aimX: number, aimY: number) {
     this.seq += 1;
-    this.ws.send(encodeShoot(this.seq, viewTick, aimX, aimY));
+    this.send(encodeShoot(this.seq, viewTick, aimX, aimY));
   }
 
   /** Request to pick up a loot item by id. */
   sendPickup(itemId: number) {
     this.seq += 1;
-    this.ws.send(encodePickup(this.seq, itemId));
+    this.send(encodePickup(this.seq, itemId));
   }
 
   close() {
