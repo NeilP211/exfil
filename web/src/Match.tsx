@@ -22,7 +22,7 @@ import { Scoreboard } from "./components/Scoreboard";
 import { Stash } from "./components/Stash";
 import { nearestLoot } from "./gameHelpers";
 import {
-  EXTRACTION_ZONES, pointInZone,
+  EXTRACTION_ZONES, pointInZone, clipRayToWalls,
   PLAYER_MAX_HEALTH, SCAV_MAX_HEALTH,
   type RenderState,
   type ActorView, type ShotView, type DamageEvent, type DeathEvent,
@@ -474,7 +474,10 @@ export function Match({ serverUrl, onExit }: MatchProps) {
       c.sendShoot(gc.latest_tick(), aimX, aimY);
 
       // Player's own shot — the 3D renderer's TracerPool reads the shot queue.
-      shotQueueRef.current.push({ fromX: localX, fromY: localY, toX: world.x, toY: world.y, kind: "player" });
+      // Clip the visible beam at the first wall so it stops at cover (the server
+      // already refuses to register a hit through a wall).
+      const end = clipRayToWalls(localX, localY, world.x, world.y);
+      shotQueueRef.current.push({ fromX: localX, fromY: localY, toX: end.x, toY: end.y, kind: "player" });
     };
 
     container.addEventListener("mousemove", onMouseMove);
