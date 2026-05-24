@@ -37,12 +37,17 @@ func zone(name string, minX, minY, maxX, maxY int32, open, close uint32) Extract
 	}
 }
 
-// ExtractionZones returns the map's extraction zones. The two zones open at
-// staggered times so players must commit to a route. (64Hz: 19200 ≈ 5 min.)
+// ExtractionZones returns the map's extraction zones (north and south, beyond
+// the centre doorways). Both stay open for the whole raid: the standalone
+// server's loop tick runs continuously from process start, so a global tick
+// window would close the zones a few minutes after the SERVER booted (not the
+// player's raid) and never reopen. The IsOpen mechanism is kept for a future
+// match lifecycle; here the window simply spans the entire tick range.
 func ExtractionZones() []ExtractionZone {
+	const everOpen = ^uint32(0) // open until tick wrap (~2 years at 64Hz)
 	return []ExtractionZone{
-		zone("north", 88, 4, 112, 16, 3840, 19200), // beyond the north doorway; opens ~1 min in
-		zone("south", 88, 184, 112, 196, 0, 11520), // beyond the south doorway; open from the start
+		zone("north", 88, 4, 112, 16, 0, everOpen),
+		zone("south", 88, 184, 112, 196, 0, everOpen),
 	}
 }
 

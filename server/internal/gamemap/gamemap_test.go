@@ -25,15 +25,30 @@ func TestExtractionZoneContains(t *testing.T) {
 }
 
 func TestExtractionZoneTimedAvailability(t *testing.T) {
-	z := ExtractionZones()[0]
-	if z.IsOpen(z.OpenTick - 1) {
+	// The IsOpen window predicate (exercised with an explicitly timed zone; the
+	// shipped zones stay open for the whole raid).
+	z := zone("timed", 0, 0, 10, 10, 100, 200)
+	if z.IsOpen(99) {
 		t.Fatal("zone must be closed before its open tick")
 	}
-	if !z.IsOpen(z.OpenTick) {
+	if !z.IsOpen(100) {
 		t.Fatal("zone must be open at its open tick")
 	}
-	if z.IsOpen(z.CloseTick + 1) {
+	if !z.IsOpen(150) {
+		t.Fatal("zone must be open within its window")
+	}
+	if z.IsOpen(201) {
 		t.Fatal("zone must be closed after its close tick")
+	}
+}
+
+func TestShippedExtractionZonesAlwaysOpen(t *testing.T) {
+	// Regression: zones must not close based on global server uptime, or
+	// extraction becomes impossible after the server has run a few minutes.
+	for _, z := range ExtractionZones() {
+		if !z.IsOpen(0) || !z.IsOpen(1_000_000) {
+			t.Fatalf("zone %q must stay open across the whole raid", z.Name)
+		}
 	}
 }
 
