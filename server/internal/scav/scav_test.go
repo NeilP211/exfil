@@ -97,6 +97,27 @@ func TestScavHoldsFireThroughWall(t *testing.T) {
 	}
 }
 
+func TestScavPathsAroundWall(t *testing.T) {
+	// Scav in the centre room, player in the north room — within aggro range
+	// but behind the y[63,68] grid wall, so the direct line is blocked and the
+	// scav must route through the doorway to close in.
+	fld := NewField([]Spawn{{PosX: f(80), PosY: f(75)}}, 1)
+	target := []PlayerPos{{Slot: 0, X: f(95), Y: f(55), Alive: true}}
+	distSq := func() int64 {
+		s := fld.Alive()[0]
+		dx := int64(s.PosX.ToInt()) - 95
+		dy := int64(s.PosY.ToInt()) - 55
+		return dx*dx + dy*dy
+	}
+	start := distSq()
+	for i := 0; i < 600; i++ {
+		fld.Update(target)
+	}
+	if got := distSq(); got >= start/2 {
+		t.Fatalf("scav should route around the wall toward the player (start distSq=%d, got=%d)", start, got)
+	}
+}
+
 func TestScavShotKillsScav(t *testing.T) {
 	fld := NewField([]Spawn{{PosX: f(100), PosY: f(100)}}, 1)
 	id := fld.Alive()[0].ID
