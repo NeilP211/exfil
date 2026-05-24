@@ -47,13 +47,13 @@ func TestDeadPlayerDoesNotMove(t *testing.T) {
 func TestMovementClampedToArena(t *testing.T) {
 	w := NewWorld()
 	w.Spawn(0)
-	w.Players[0].PosX = fixedp.FromInt(99)
+	w.Players[0].PosX = fixedp.FromInt(199)
 	in := idle()
 	in[0].MoveX = 1
 	for i := 0; i < 600; i++ {
 		Step(&w, &in)
 	}
-	if w.Players[0].PosX > fixedp.FromInt(100) {
+	if w.Players[0].PosX > fixedp.FromInt(200) {
 		t.Fatal("position not clamped")
 	}
 }

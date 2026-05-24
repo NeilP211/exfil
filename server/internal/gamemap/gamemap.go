@@ -41,8 +41,8 @@ func zone(name string, minX, minY, maxX, maxY int32, open, close uint32) Extract
 // staggered times so players must commit to a route. (64Hz: 19200 ≈ 5 min.)
 func ExtractionZones() []ExtractionZone {
 	return []ExtractionZone{
-		zone("north", 44, 2, 56, 8, 3840, 19200),  // opens ~1 min in
-		zone("south", 44, 92, 56, 98, 0, 11520),    // open from the start
+		zone("north", 88, 4, 112, 16, 3840, 19200), // beyond the north doorway; opens ~1 min in
+		zone("south", 88, 184, 112, 196, 0, 11520), // beyond the south doorway; open from the start
 	}
 }
 
@@ -50,10 +50,10 @@ func ExtractionZones() []ExtractionZone {
 // the exposed centre; safer loot hugs the edges.
 func LootSpawns() []loot.Spawn {
 	return []loot.Spawn{
-		{Type: loot.Ammo, PosX: fixedp.FromInt(12), PosY: fixedp.FromInt(50)},
-		{Type: loot.Ammo, PosX: fixedp.FromInt(88), PosY: fixedp.FromInt(50)},
-		{Type: loot.Medkit, PosX: fixedp.FromInt(50), PosY: fixedp.FromInt(85)},
-		{Type: loot.Valuable, PosX: fixedp.FromInt(50), PosY: fixedp.FromInt(50)},
-		{Type: loot.Valuable, PosX: fixedp.FromInt(30), PosY: fixedp.FromInt(50)},
+		{Type: loot.Ammo, PosX: fixedp.FromInt(24), PosY: fixedp.FromInt(100)},   // west outer
+		{Type: loot.Ammo, PosX: fixedp.FromInt(176), PosY: fixedp.FromInt(100)},  // east outer
+		{Type: loot.Medkit, PosX: fixedp.FromInt(100), PosY: fixedp.FromInt(160)}, // toward south doorway
+		{Type: loot.Valuable, PosX: fixedp.FromInt(100), PosY: fixedp.FromInt(100)}, // exposed centre (spawn)
+		{Type: loot.Valuable, PosX: fixedp.FromInt(70), PosY: fixedp.FromInt(100)},  // central room
 	}
 }

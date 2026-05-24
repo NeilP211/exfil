@@ -7,14 +7,14 @@ import (
 )
 
 func TestSpawnPointIsClear(t *testing.T) {
-	if PointInWall(fixedp.FromInt(50), fixedp.FromInt(50)) {
+	if PointInWall(fixedp.FromInt(100), fixedp.FromInt(100)) {
 		t.Fatal("spawn point must be clear of walls")
 	}
 }
 
 func TestWallInteriorIsBlocked(t *testing.T) {
-	if !PointInWall(fixedp.FromInt(22), fixedp.FromInt(40)) {
-		t.Fatal("a point inside wall 1 must be blocked")
+	if !PointInWall(fixedp.FromInt(54), fixedp.FromInt(70)) {
+		t.Fatal("a point inside W1 must be blocked")
 	}
 }
 

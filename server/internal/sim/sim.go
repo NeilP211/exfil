@@ -7,9 +7,9 @@ import "github.com/NeilP211/exfil/server/internal/fixedp"
 const MaxPlayers = 6
 
 var (
-	arena     = fixedp.FromInt(100)
+	arena     = fixedp.FromInt(200)
 	arenaZero = fixedp.Fixed(0)
-	moveSpeed = fixedp.FromInt(6)
+	moveSpeed = fixedp.FromInt(9)
 	dt        = fixedp.Fixed(1024)
 	diag      = fixedp.Fixed(46341)
 )
@@ -40,8 +40,8 @@ func NewWorld() WorldState { return WorldState{} }
 func (w *WorldState) Spawn(slot int) {
 	w.Players[slot] = PlayerState{
 		Occupied: true,
-		PosX:     fixedp.FromInt(50),
-		PosY:     fixedp.FromInt(50),
+		PosX:     fixedp.FromInt(100),
+		PosY:     fixedp.FromInt(100),
 		Health:   100,
 	}
 }

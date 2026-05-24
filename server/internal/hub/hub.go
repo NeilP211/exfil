@@ -53,13 +53,18 @@ func NewHub(loop *game.Loop) *Hub {
 	return h
 }
 
-// defaultScavSpawns places a few scavs around the map.
+// defaultScavSpawns places scavs in the outer ring beyond each doorway and in
+// the far corners — all well outside the player's spawn aggro radius (40u from
+// the centre at (100,100)), so you get breathing room and engage by peeking a
+// doorway corner rather than getting instantly swarmed.
 func defaultScavSpawns() []scav.Spawn {
 	return []scav.Spawn{
-		{PosX: fixedp.FromInt(30), PosY: fixedp.FromInt(30)},
-		{PosX: fixedp.FromInt(70), PosY: fixedp.FromInt(30)},
-		{PosX: fixedp.FromInt(30), PosY: fixedp.FromInt(70)},
-		{PosX: fixedp.FromInt(70), PosY: fixedp.FromInt(70)},
+		{PosX: fixedp.FromInt(100), PosY: fixedp.FromInt(30)},  // beyond north doorway (~70u)
+		{PosX: fixedp.FromInt(100), PosY: fixedp.FromInt(170)}, // beyond south doorway (~70u)
+		{PosX: fixedp.FromInt(30), PosY: fixedp.FromInt(100)},  // beyond west doorway (~70u)
+		{PosX: fixedp.FromInt(170), PosY: fixedp.FromInt(100)}, // beyond east doorway (~70u)
+		{PosX: fixedp.FromInt(30), PosY: fixedp.FromInt(30)},   // NW corner (~99u)
+		{PosX: fixedp.FromInt(170), PosY: fixedp.FromInt(170)}, // SE corner (~99u)
 	}
 }
 

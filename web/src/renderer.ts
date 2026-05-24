@@ -3,16 +3,16 @@
 
 import type { LootEntry } from "./protocol";
 
-/** The arena is 100x100 whole world units (see protocol/SIMULATION.md). */
-export const ARENA_UNITS = 100;
+/** The arena is 200x200 whole world units (see protocol/SIMULATION.md). */
+export const ARENA_UNITS = 200;
 
 /**
  * Extraction zones in whole units [minX, minY, maxX, maxY], from the server's
- * gamemap: north and south. Stand in one to extract.
+ * gamemap: north and south (beyond the doorways). Stand in one to extract.
  */
 export const EXTRACTION_ZONES: [number, number, number, number][] = [
-  [44, 2, 56, 8], // north
-  [44, 92, 56, 98], // south
+  [88, 4, 112, 16], // north
+  [88, 184, 112, 196], // south
 ];
 
 export interface ScreenPoint {

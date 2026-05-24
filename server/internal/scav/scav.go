@@ -25,8 +25,8 @@ const (
 )
 
 var (
-	moveStep = fixedp.Fixed(1024).Mul(fixedp.FromInt(6)) // matches player units/tick
-	arena    = fixedp.FromInt(100)
+	moveStep = fixedp.Fixed(1024).Mul(fixedp.FromInt(6)) // slightly slower than the player (9)
+	arena    = fixedp.FromInt(200)
 	zero     = fixedp.Fixed(0)
 )
 

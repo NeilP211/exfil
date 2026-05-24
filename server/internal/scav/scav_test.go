@@ -9,7 +9,7 @@ import (
 func f(n int32) fixedp.Fixed { return fixedp.FromInt(n) }
 
 func TestScavWandersWhenNoPlayerNear(t *testing.T) {
-	fld := NewField([]Spawn{{PosX: f(50), PosY: f(50)}}, 1)
+	fld := NewField([]Spawn{{PosX: f(100), PosY: f(100)}}, 1)
 	start := fld.Alive()[0]
 	// No players in range — the scav should still move (wander), deterministically.
 	for i := 0; i < 64; i++ {
@@ -22,9 +22,9 @@ func TestScavWandersWhenNoPlayerNear(t *testing.T) {
 }
 
 func TestScavChasesNearbyPlayer(t *testing.T) {
-	fld := NewField([]Spawn{{PosX: f(50), PosY: f(50)}}, 1)
+	fld := NewField([]Spawn{{PosX: f(100), PosY: f(100)}}, 1)
 	// Player a few units to the +x side, within aggro range.
-	players := []PlayerPos{{Slot: 0, X: f(60), Y: f(50), Alive: true}}
+	players := []PlayerPos{{Slot: 0, X: f(110), Y: f(100), Alive: true}}
 	startX := fld.Alive()[0].PosX
 	for i := 0; i < 32; i++ {
 		fld.Update(players)
@@ -35,8 +35,8 @@ func TestScavChasesNearbyPlayer(t *testing.T) {
 }
 
 func TestScavAttacksAdjacentPlayer(t *testing.T) {
-	fld := NewField([]Spawn{{PosX: f(50), PosY: f(50)}}, 1)
-	players := []PlayerPos{{Slot: 2, X: f(51), Y: f(50), Alive: true}}
+	fld := NewField([]Spawn{{PosX: f(100), PosY: f(100)}}, 1)
+	players := []PlayerPos{{Slot: 2, X: f(101), Y: f(100), Alive: true}}
 	var totalDmg int32
 	var shotCount int
 	for i := 0; i < 64; i++ {
@@ -58,9 +58,10 @@ func TestScavAttacksAdjacentPlayer(t *testing.T) {
 }
 
 func TestScavShootsPlayerInRangeWithLineOfSight(t *testing.T) {
-	fld := NewField([]Spawn{{PosX: f(50), PosY: f(50)}}, 1)
-	// Player 15u away on +y, beyond melee, within shot range, clear line.
-	players := []PlayerPos{{Slot: 3, X: f(50), Y: f(65), Alive: true}}
+	fld := NewField([]Spawn{{PosX: f(100), PosY: f(100)}}, 1)
+	// Player 20u away on +y, beyond melee, within shot range, clear line (the
+	// central spawn room is open).
+	players := []PlayerPos{{Slot: 3, X: f(100), Y: f(120), Alive: true}}
 	var shotCount, shotDmg int32
 	for i := 0; i < 16; i++ {
 		attacks, shots := fld.Update(players)
@@ -83,9 +84,9 @@ func TestScavShootsPlayerInRangeWithLineOfSight(t *testing.T) {
 }
 
 func TestScavHoldsFireThroughWall(t *testing.T) {
-	// Wall [20,20,25,60] sits between this scav and the player.
-	fld := NewField([]Spawn{{PosX: f(15), PosY: f(40)}}, 1)
-	players := []PlayerPos{{Slot: 0, X: f(40), Y: f(40), Alive: true}}
+	// Wall W2 [50,50,92,58] sits between this scav and the player.
+	fld := NewField([]Spawn{{PosX: f(70), PosY: f(45)}}, 1)
+	players := []PlayerPos{{Slot: 0, X: f(70), Y: f(80), Alive: true}}
 	var shotCount int
 	for i := 0; i < 64; i++ {
 		_, shots := fld.Update(players)
@@ -97,12 +98,12 @@ func TestScavHoldsFireThroughWall(t *testing.T) {
 }
 
 func TestScavShotKillsScav(t *testing.T) {
-	fld := NewField([]Spawn{{PosX: f(60), PosY: f(50)}}, 1)
+	fld := NewField([]Spawn{{PosX: f(100), PosY: f(100)}}, 1)
 	id := fld.Alive()[0].ID
-	// Fire enough shots straight at it from the origin along +x.
+	// Fire enough shots straight at it from (80,100) along +x (clear line).
 	killed := false
 	for i := 0; i < 20 && !killed; i++ {
-		if hitID, k, ok := fld.ResolveShot(f(50), f(50), f(1), f(0), f(60)); ok && hitID == id {
+		if hitID, k, ok := fld.ResolveShot(f(80), f(100), f(1), f(0), f(60)); ok && hitID == id {
 			killed = k
 		}
 	}
@@ -115,11 +116,11 @@ func TestScavShotKillsScav(t *testing.T) {
 }
 
 func TestScavRespawnsAfterDelay(t *testing.T) {
-	fld := NewField([]Spawn{{PosX: f(60), PosY: f(50)}}, 1)
+	fld := NewField([]Spawn{{PosX: f(100), PosY: f(100)}}, 1)
 	id := fld.Alive()[0].ID
 	// Kill it (50 hp, 25 per shot → 2 hits).
 	for i := 0; i < 2; i++ {
-		fld.ResolveShot(f(50), f(50), f(1), f(0), f(60))
+		fld.ResolveShot(f(80), f(100), f(1), f(0), f(60))
 	}
 	if len(fld.Alive()) != 0 {
 		t.Fatal("scav should be dead after two hits")
@@ -135,7 +136,7 @@ func TestScavRespawnsAfterDelay(t *testing.T) {
 	if alive[0].ID != id || alive[0].Health != ScavMaxHealth {
 		t.Fatalf("respawned scav should be full health with same id, got %+v", alive[0])
 	}
-	if alive[0].PosX != f(60) || alive[0].PosY != f(50) {
+	if alive[0].PosX != f(100) || alive[0].PosY != f(100) {
 		t.Fatalf("respawned scav should be at its spawn, got (%d,%d)", alive[0].PosX.ToInt(), alive[0].PosY.ToInt())
 	}
 }
