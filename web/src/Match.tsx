@@ -659,7 +659,7 @@ export function Match({ serverUrl, onExit }: MatchProps) {
 
       {/* Sidebar */}
       <div className="sidebar" style={{ display: "flex", flexDirection: "column" }}>
-        <Scoreboard rows={scoreRows} />
+        <Scoreboard rows={scoreRows} localSlot={localSlotRef.current} />
         <Stash items={inventory} />
         <div className="netcode-panel">
           <h2>Netcode</h2>
