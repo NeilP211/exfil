@@ -4,7 +4,7 @@ This document fixes every detail the deterministic simulation depends on.
 The Rust (`sim` crate) and Go (`server`) implementations MUST both obey it.
 A change here is a breaking change and bumps `SIM_VERSION`.
 
-`SIM_VERSION = 2`
+`SIM_VERSION = 3`
 
 ## Fixed-point math
 
@@ -30,7 +30,7 @@ Output: `xorshifted = (((state >> 18) ^ state) >> 27) as u32`,
 ## World
 
 The arena is a rectangle from `(0,0)` to `(ARENA_W, ARENA_H)` in whole units,
-both equal to `100`. Players are points clamped to `[0, ARENA_*]`.
+both equal to `200`. Players are points clamped to `[0, ARENA_*]`.
 
 `MAX_PLAYERS = 6`. `WorldState.players` is a fixed slot array indexed `0..6`.
 Iteration over players is always ascending slot order.
@@ -41,7 +41,7 @@ Iteration over players is always ascending slot order.
 
 1. For each player slot `0..6` in ascending order, if the slot is occupied:
    a. Read its `PlayerInput` (move axes each in `{-1, 0, +1}`).
-   b. `vel = normalize(move) * MOVE_SPEED`, where `MOVE_SPEED = 6` units/sec.
+   b. `vel = normalize(move) * MOVE_SPEED`, where `MOVE_SPEED = 9` units/sec.
       Diagonal movement uses the fixed-point unit-diagonal factor
       `DIAG = 46341` (Q16.16 ≈ 0.70711); a diagonal axis value is multiplied
       by `DIAG`, a cardinal axis value by `1.0` (65536).
@@ -56,18 +56,24 @@ Iteration over players is always ascending slot order.
 `pos.y (i32)`, `health (i32)`. FNV-1a offset basis `14695981039346656037`,
 prime `1099511628211`.
 
-## Map walls (SIM_VERSION 2)
+## Map walls (SIM_VERSION 3)
 
 The arena contains a fixed set of axis-aligned wall rectangles. A player may
-not occupy a point strictly inside a wall. Walls, in whole units as
+not occupy a point strictly inside a wall. Eight segments form an outer ring
+around a central spawn room (interior ~`[58,142]^2`) with four ~16u-wide
+doorway gaps (north/south/east/west) to peek around. Walls, in whole units as
 `[min_x, min_y, max_x, max_y]`:
 
-1. `[20, 20, 25, 60]`  — left vertical cover
-2. `[75, 40, 80, 80]`  — right vertical cover
-3. `[35, 30, 65, 35]`  — upper horizontal cover
-4. `[40, 68, 60, 72]`  — lower horizontal cover
+1. `[50, 50, 58, 92]`    — top-left vertical
+2. `[50, 50, 92, 58]`    — top-left horizontal
+3. `[142, 50, 150, 92]`  — top-right vertical
+4. `[108, 50, 150, 58]`  — top-right horizontal
+5. `[50, 108, 58, 150]`  — bottom-left vertical
+6. `[50, 142, 92, 150]`  — bottom-left horizontal
+7. `[142, 108, 150, 150]` — bottom-right vertical
+8. `[108, 142, 150, 150]` — bottom-right horizontal
 
-The arena centre `(50, 50)` — the player spawn point — is clear of all walls.
+The arena centre `(100, 100)` — the player spawn point — is clear of all walls.
 
 ### Collision (replaces the clamp step of movement)
 

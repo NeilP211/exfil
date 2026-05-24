@@ -7,9 +7,9 @@ import "github.com/NeilP211/exfil/server/internal/fixedp"
 const MaxPlayers = 6
 
 var (
-	arena     = fixedp.FromInt(100)
+	arena     = fixedp.FromInt(200)
 	arenaZero = fixedp.Fixed(0)
-	moveSpeed = fixedp.FromInt(6)
+	moveSpeed = fixedp.FromInt(9)
 	dt        = fixedp.Fixed(1024)
 	diag      = fixedp.Fixed(46341)
 )
@@ -40,8 +40,8 @@ func NewWorld() WorldState { return WorldState{} }
 func (w *WorldState) Spawn(slot int) {
 	w.Players[slot] = PlayerState{
 		Occupied: true,
-		PosX:     fixedp.FromInt(50),
-		PosY:     fixedp.FromInt(50),
+		PosX:     fixedp.FromInt(100),
+		PosY:     fixedp.FromInt(100),
 		Health:   100,
 	}
 }
@@ -53,6 +53,10 @@ func FixedFromWire(v int32) fixedp.Fixed { return fixedp.Fixed(v) }
 func Step(w *WorldState, inputs *[MaxPlayers]PlayerInput) {
 	for slot := 0; slot < MaxPlayers; slot++ {
 		if !w.Players[slot].Occupied {
+			continue
+		}
+		// A downed player (health <= 0) is frozen: no movement is applied.
+		if w.Players[slot].Health <= 0 {
 			continue
 		}
 		in := inputs[slot]

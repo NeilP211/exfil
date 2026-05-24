@@ -3,7 +3,7 @@
 use crate::fixed::Fixed;
 
 pub const MAX_PLAYERS: usize = 6;
-pub const ARENA: Fixed = Fixed::from_int(100);
+pub const ARENA: Fixed = Fixed::from_int(200);
 pub const ARENA_ZERO: Fixed = Fixed(0);
 
 /// One player's authoritative state.
@@ -38,8 +38,8 @@ impl WorldState {
     pub fn spawn(&mut self, slot: usize) {
         self.players[slot] = PlayerState {
             occupied: true,
-            pos_x: Fixed::from_int(50),
-            pos_y: Fixed::from_int(50),
+            pos_x: Fixed::from_int(100),
+            pos_y: Fixed::from_int(100),
             health: 100,
         };
     }

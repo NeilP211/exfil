@@ -4,7 +4,7 @@ use crate::fixed::Fixed;
 use crate::world::{PlayerInput, WorldState, ARENA, ARENA_ZERO, MAX_PLAYERS};
 
 /// Q16.16 constants from the simulation contract.
-const MOVE_SPEED: Fixed = Fixed::from_int(6); // units/sec
+const MOVE_SPEED: Fixed = Fixed::from_int(9); // units/sec
 const DT: Fixed = Fixed(1024); // 1/64 sec in Q16.16
 const DIAG: Fixed = Fixed(46341); // ~0.70711
 
@@ -13,6 +13,10 @@ pub fn step(world: &mut WorldState, inputs: &[PlayerInput; MAX_PLAYERS]) {
     #[allow(clippy::needless_range_loop)] // ascending slot order is required by the sim contract
     for slot in 0..MAX_PLAYERS {
         if !world.players[slot].occupied {
+            continue;
+        }
+        // A downed player (health <= 0) is frozen: no movement is applied.
+        if world.players[slot].health <= 0 {
             continue;
         }
         let inp = inputs[slot];
@@ -70,6 +74,20 @@ mod tests {
     }
 
     #[test]
+    fn dead_player_does_not_move() {
+        let mut w = WorldState::new();
+        w.spawn(0);
+        w.players[0].health = 0;
+        let start = w.players[0].pos_x;
+        let mut inputs = idle();
+        inputs[0].move_x = 1;
+        for _ in 0..16 {
+            step(&mut w, &inputs);
+        }
+        assert_eq!(w.players[0].pos_x, start); // a downed player is frozen
+    }
+
+    #[test]
     fn idle_player_does_not_move() {
         let mut w = WorldState::new();
         w.spawn(0);
@@ -82,44 +100,50 @@ mod tests {
     fn movement_is_clamped_to_arena() {
         let mut w = WorldState::new();
         w.spawn(0);
-        w.players[0].pos_x = Fixed::from_int(99);
+        w.players[0].pos_x = Fixed::from_int(199);
         let mut inputs = idle();
         inputs[0].move_x = 1;
         for _ in 0..600 {
             step(&mut w, &inputs);
         }
-        assert!(w.players[0].pos_x <= Fixed::from_int(100));
+        assert!(w.players[0].pos_x <= Fixed::from_int(200));
     }
 
     #[test]
     fn player_cannot_walk_into_a_wall() {
         let mut w = WorldState::new();
         w.spawn(0);
-        // Put the player just left of wall 1 [20,20,25,60] and push right.
-        w.players[0].pos_x = Fixed::from_int(19);
-        w.players[0].pos_y = Fixed::from_int(40);
+        // Put the player just left of wall W1 [50,50,58,92] and push right.
+        w.players[0].pos_x = Fixed::from_int(48);
+        w.players[0].pos_y = Fixed::from_int(70);
         let mut inputs = idle();
         inputs[0].move_x = 1;
         for _ in 0..600 {
             step(&mut w, &inputs);
         }
         // The player is stopped before entering the wall.
-        assert!(w.players[0].pos_x < Fixed::from_int(20));
+        assert!(w.players[0].pos_x < Fixed::from_int(50));
     }
 
     #[test]
     fn player_slides_along_a_wall() {
         let mut w = WorldState::new();
         w.spawn(0);
-        // Against wall 1's left face, moving up-right: x blocked, y free.
-        w.players[0].pos_x = Fixed::from_int(19);
-        w.players[0].pos_y = Fixed::from_int(25);
-        let mut inputs = idle();
-        inputs[0].move_x = 1;
-        inputs[0].move_y = 1;
+        // Drive flush into wall W1's [50,50,58,92] left face from the left.
+        w.players[0].pos_x = Fixed::from_int(48);
+        w.players[0].pos_y = Fixed::from_int(70);
+        let mut push_x = idle();
+        push_x[0].move_x = 1;
+        for _ in 0..600 {
+            step(&mut w, &push_x);
+        }
+        // Now flush against the face: pushing up-right slides along y, x blocked.
         let start_y = w.players[0].pos_y;
-        step(&mut w, &inputs);
+        let mut diag = idle();
+        diag[0].move_x = 1;
+        diag[0].move_y = 1;
+        step(&mut w, &diag);
         assert!(w.players[0].pos_y > start_y); // slid along y
-        assert!(w.players[0].pos_x < Fixed::from_int(20)); // x still blocked
+        assert!(w.players[0].pos_x < Fixed::from_int(50)); // x still blocked
     }
 }

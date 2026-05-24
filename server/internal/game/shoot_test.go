@@ -45,6 +45,36 @@ func TestShotMissesWhenAimIsOff(t *testing.T) {
 	}
 }
 
+func TestShotBlockedByWall(t *testing.T) {
+	loop := NewLoop()
+	loop.AddPlayer(0)
+	loop.AddPlayer(1)
+	// Wall W2 [50,50,92,58] sits between shooter (60,45) and target (60,80).
+	loop.SetPosForTest(0, 60, 45)
+	loop.SetPosForTest(1, 60, 80)
+	loop.Tick()
+	if _, ok := loop.ResolveShot(0, protocol.Shoot{
+		ViewTick: loop.World().Tick, AimX: 0, AimY: 65536,
+	}); ok {
+		t.Fatal("a shot through a wall must not register a hit")
+	}
+}
+
+func TestDeadShooterCannotHit(t *testing.T) {
+	loop := NewLoop()
+	loop.AddPlayer(0)
+	loop.AddPlayer(1)
+	loop.SetPosForTest(0, 10, 10)
+	loop.SetPosForTest(1, 20, 10)
+	loop.SetHealthForTest(0, 0) // shooter is down
+	loop.Tick()
+	if _, ok := loop.ResolveShot(0, protocol.Shoot{
+		ViewTick: loop.World().Tick, AimX: 65536, AimY: 0,
+	}); ok {
+		t.Fatal("a downed shooter must not register hits")
+	}
+}
+
 func TestLagCompensationUsesRewoundPositions(t *testing.T) {
 	loop := NewLoop()
 	loop.AddPlayer(0)

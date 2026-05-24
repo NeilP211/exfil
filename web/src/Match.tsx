@@ -247,6 +247,9 @@ export function Match({ serverUrl, onExit }: MatchProps) {
         const gc = gameClientRef.current;
         const c = connRef.current;
         if (!gc || !c) return;
+        // Downed players are frozen server-side; stop sending movement too.
+        const hp = healthMapRef.current.get(localSlotRef.current);
+        if (hp !== undefined && hp <= 0) return;
         const keys = keysRef.current;
         let moveX = 0;
         let moveY = 0;
@@ -437,6 +440,9 @@ export function Match({ serverUrl, onExit }: MatchProps) {
       const gc = gameClientRef.current;
       const c = connRef.current;
       if (!gc || !c) return;
+      // A downed player cannot shoot (server rejects it too).
+      const hp = healthMapRef.current.get(localSlotRef.current);
+      if (hp !== undefined && hp <= 0) return;
 
       const rect = container.getBoundingClientRect();
       // Map the click to a world-ground point via the active renderer (a ground

@@ -30,7 +30,8 @@ describe("extraction zones", () => {
   });
 
   it("detects a point inside a zone", () => {
-    expect(pointInZone(50, 5, EXTRACTION_ZONES[0])).toBe(true);
+    const c = zoneCenter(EXTRACTION_ZONES[0]);
+    expect(pointInZone(c.x, c.y, EXTRACTION_ZONES[0])).toBe(true);
   });
 
   it("detects a point outside a zone", () => {

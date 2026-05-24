@@ -13,14 +13,14 @@ use exfil_sim::step::step;
 use exfil_sim::world::{PlayerInput, PlayerState, WorldState, MAX_PLAYERS};
 
 /// Starting positions, in whole units, each just outside a map wall (see
-/// protocol/SIMULATION.md) so a random walk keeps colliding with walls.
+/// protocol/SIMULATION.md, SIM_VERSION 3) so a random walk keeps colliding.
 const SPAWNS: [(i32, i32); MAX_PLAYERS] = [
-    (19, 40), // left of wall 1  [20,20,25,60]
-    (26, 50), // right of wall 1
-    (74, 60), // left of wall 2  [75,40,80,80]
-    (81, 60), // right of wall 2
-    (50, 29), // below wall 3    [35,30,65,35]
-    (50, 73), // below wall 4    [40,68,60,72]
+    (48, 70),  // left of W1   [50,50,58,92]
+    (60, 48),  // above W2     [50,50,92,58]
+    (140, 70), // left of W3   [142,50,150,92]
+    (140, 48), // above W4     [108,50,150,58]
+    (48, 130), // left of W5   [50,108,58,150]
+    (60, 152), // below W6     [50,142,92,150]
 ];
 
 fn main() {
