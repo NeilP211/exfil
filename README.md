@@ -4,13 +4,42 @@
 
 64Hz authoritative simulation · client-side prediction & reconciliation · lag-compensated hit registration · delta-compressed snapshots · a *measured* peeker's-advantage window you can tune live in the browser.
 
-![Exfil — a neon-noir firefight: the cyan player lays down tracer fire across the arena, with the live netcode HUD (tick rate, prediction error, peeker's advantage) in the corner.](docs/assets/neon-combat.png)
+![Exfil gameplay — fighting through the neon maze with the live netcode HUD: simulated latency cranked up, the peeker's-advantage window climbing, weapon switching, and an extraction zone.](docs/assets/demo.gif)
 
 ---
 
 ## Why I built it
 
 I play Tarkov, and like everyone who plays it I spent a lot of time complaining about desync and "peeker's advantage." Instead of complaining, I wanted to actually understand the tradeoffs competitive shooters make — tick rate, client prediction, lag compensation, favor-the-shooter vs favor-the-defender — by building the netcode myself. Exfil is a top-down extraction shooter that exists to make those tradeoffs **visible and tunable**.
+
+## The game
+
+You spawn into a neon maze with a four-weapon loadout. **Fight or dodge the AI scavs, then reach a green extraction zone and hold it for three seconds to get out alive** — die and you go back to the lobby with nothing. The whole thing runs in the browser against a real authoritative game server; the right sidebar is a live readout of the netcode doing its job.
+
+![Overview — the neon maze of rooms and corridors, AI scavs, the loadout bar, and the live netcode sidebar (ping, tick rate, prediction error, peeker's-advantage) with the kill feed up top.](docs/assets/gameplay.png)
+
+### Controls
+
+| Input | Action |
+|-------|--------|
+| **WASD** | move |
+| **Mouse** | aim |
+| **Left click** | shoot (hold for the auto rifle) |
+| **1 – 4** | switch weapon |
+| **E / F** | grab loot |
+
+### Loadout
+
+You carry all four from the start (press 1–4); each is a distinct, server-authoritative weapon:
+
+| # | Weapon | Damage | Range | Fire |
+|---|--------|--------|-------|------|
+| 1 | **Pistol** | 25 | medium | semi-auto, punchy |
+| 2 | **Auto Rifle** | 14 | medium-long | **full-auto** (hold to fire) |
+| 3 | **Sniper** | 90 | long | slow, near one-shot |
+| 4 | **Shotgun** | 12 × 7 pellets | short | **spread** — devastating up close |
+
+Shots are validated on the server and blocked by walls — you have to clear the corner to land a hit, which is exactly the situation where the netcode matters.
 
 ## What it demonstrates
 
@@ -20,6 +49,7 @@ This is a distributed-systems / real-time-netcode project dressed up as a game. 
 - **Cross-language determinism** — the simulation is implemented **twice** (Rust *and* Go) against a written contract (`protocol/SIMULATION.md`), and CI replays a shared trace to prove both produce **identical per-tick world hashes**. Fixed-point math, seeded PCG32 RNG, no floats in the sim.
 - **Client-side prediction + reconciliation** — the Rust client (compiled to **WebAssembly**) applies your input immediately, then replays unacknowledged inputs from the server's corrected state.
 - **Lag compensation** — the server keeps a ~1s ring buffer of past world states and rewinds to the shooter's view tick to validate hits (favor-the-shooter), with line-of-sight checks against cover.
+- **Server-side AI** — scavs path around walls (BFS flow field), hold fire without line of sight, and chase down players.
 - **Bandwidth engineering** — delta-compressed snapshots (only what changed) + interest management (you only receive entities you can see/hear).
 - **The headline:** the **peeker's-advantage window is measured**, not hand-waved — and you can move it.
 
@@ -27,7 +57,11 @@ This is a distributed-systems / real-time-netcode project dressed up as a game. 
 
 The in-game HUD shows live **ping, server tick, prediction error, packets/sec, and the peeker's-advantage window**. Two sliders let you **inject simulated latency** and **tune the interpolation buffer** in real time — and watch the peeker's-advantage number move as you trade smoothness against fairness. This is the demo equivalent of the interview answer: not "I know what peeker's advantage is," but "here's how tuning the interpolation buffer changes it, in milliseconds."
 
-![Exfil combat close-up: a "-25" damage number over a dissolving scav, a death-particle burst, and a stacked "Scav eliminated" kill feed.](docs/assets/neon-combat-kills.png)
+![Netcode HUD in action — with 80 ms of simulated latency injected, ping reads ~99 ms, prediction error goes non-zero as the client reconciles, and the peeker's-advantage window has climbed to ~174 ms.](docs/assets/netcode-hud.png)
+
+Reach a green zone and a server-authoritative hold timer counts you down to extraction:
+
+![Standing on a green extraction zone with the shotgun equipped, a scav closing in, while the netcode HUD keeps ticking.](docs/assets/extraction.png)
 
 ## Measured results
 
@@ -46,6 +80,7 @@ The repo includes a headless verification harness (bot clients with simulated la
 | Deterministic sim | **Rust** crate (shared) + Go mirror, Q16.16 fixed-point, conformance-tested |
 | Client | **Rust → WebAssembly** (prediction, reconciliation, interpolation) |
 | Rendering | **Three.js** neon-noir 3D (bloom, tracers, damage numbers, kill feed) |
+| Audio | procedural **Web Audio** synthesis — per-weapon SFX, scav alerts, hit/extract cues, ambient pad (no asset files) |
 | Frontend shell | **TypeScript + React + Vite** |
 | Protocol | custom **binary WebSocket** protocol, delta-compressed |
 | Persistence / infra | **Postgres** (stash, telemetry), **Redis** matchmaker, **Docker**, Prometheus + Grafana |
@@ -61,7 +96,7 @@ cd server && go run ./cmd/exfil-server      # listens on :8080
 cd web && npm install && npm run dev         # serves http://localhost:5173
 ```
 
-Open http://localhost:5173, click **Queue for raid**, and fight your way to a green extraction zone. WASD to move, click to shoot, E to grab loot.
+Open http://localhost:5173, click **Queue for raid**, and play. (Turn your sound on.)
 
 ```bash
 make build   # build the sim crate + Go server
@@ -70,15 +105,13 @@ make test    # Go (-race) + Rust + cross-language conformance
 
 The verification harness — `cd server && go run ./cmd/harness` — prints the measured snapshot sizes, hit-registration accuracy across ping ranges, and the peeker's-advantage sweep.
 
-## Roadmap — new features coming soon
+## Roadmap
 
 Exfil is under active development. Next up:
 
 - **Real loot** — functional items you pick up and use, not just markers on the ground.
 - **Loot persistence** — a Tarkov-style stash that survives across raids (extract to keep it, die and lose it), backed by Postgres.
 - **Multiple maps** — more arenas with distinct layouts and extraction routes.
-
-You already spawn with a four-weapon loadout — pistol, auto rifle, sniper, and shotgun, each with its own range, fire rate, and damage (press 1–4 to switch).
 
 ## Engineering notes
 
