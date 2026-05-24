@@ -1,6 +1,35 @@
-import { describe, expect, it } from "vitest";
-import { worldUnits, FIXED_ONE } from "./connection";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { worldUnits, FIXED_ONE, scheduleWithLatency } from "./connection";
 import { encodeInput, TYPE_INPUT } from "./protocol";
+
+describe("scheduleWithLatency", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("runs synchronously when the delay is zero", () => {
+    let ran = false;
+    scheduleWithLatency(() => { ran = true; }, 0);
+    expect(ran).toBe(true); // no timer advance needed
+  });
+
+  it("defers until the delay elapses when positive", () => {
+    let ran = false;
+    scheduleWithLatency(() => { ran = true; }, 50);
+    expect(ran).toBe(false);
+    vi.advanceTimersByTime(49);
+    expect(ran).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(ran).toBe(true);
+  });
+
+  it("preserves order for equal delays", () => {
+    const order: number[] = [];
+    scheduleWithLatency(() => order.push(1), 50);
+    scheduleWithLatency(() => order.push(2), 50);
+    vi.advanceTimersByTime(50);
+    expect(order).toEqual([1, 2]);
+  });
+});
 
 describe("connection helpers", () => {
   it("converts Q16.16 fixed-point to world units", () => {
