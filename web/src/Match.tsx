@@ -522,11 +522,11 @@ export function Match({ serverUrl, onExit }: MatchProps) {
   }
 
   return (
-    <div className="screen" style={{ position: "relative", display: "flex", flexDirection: "row", gap: "0", padding: 0 }}>
-      {/* Canvas area */}
+    <div className="screen" style={{ position: "relative", display: "flex", flexDirection: "row", gap: "0", padding: 0, height: "100vh", width: "100%" }}>
+      {/* Canvas area — fills the viewport beside the sidebar */}
       <div
         ref={canvasContainerRef}
-        style={{ position: "relative", flexShrink: 0, cursor: "crosshair" }}
+        style={{ position: "relative", flex: 1, minWidth: 0, height: "100%", cursor: "crosshair" }}
       >
         <GameView ref={gameViewRef} state={renderState} />
         {(inExtract || extractProgress > 0) && (

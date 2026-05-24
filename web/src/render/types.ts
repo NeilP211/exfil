@@ -3,8 +3,8 @@ import type { RenderState } from "../renderer";
 /** A pluggable game renderer. Both the 2D and 3D renderers implement this so
  * the match loop is agnostic to the draw backend. */
 export interface GameRenderer {
-  /** (Re)size the drawing surface to a square of `size` CSS pixels. */
-  resize(size: number): void;
+  /** (Re)size the drawing surface to `width` × `height` CSS pixels. */
+  resize(width: number, height: number): void;
   /** Draw one frame. */
   render(state: RenderState): void;
   /** Map a canvas-relative pixel to a world-ground coordinate (world units),
