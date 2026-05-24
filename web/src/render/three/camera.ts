@@ -1,20 +1,23 @@
 import * as THREE from "three";
 
 /**
- * FollowCamera is the tilted-isometric follow camera with trauma-based shake.
+ * FollowCamera is a near-top-down follow camera with trauma-based shake.
  *
- * The base framing matches the original Renderer3D: high above and behind
- * (+z) the player, looking down at them. On top of that we add a decaying
- * "trauma" value (0..1); the actual shake scales as trauma² (Squirrel Eiserloh's
- * model) so small traumas barely move but a fresh hit jolts hard.
+ * It sits high above the player with only a small +z (south) offset, so the
+ * player sees roughly 360° around themselves — no blind side when moving toward
+ * the camera. (A rotating camera would fight the sim's 8-direction, world-axis
+ * movement, so we keep the view world-aligned and just look down at it.) A
+ * decaying "trauma" value (0..1) drives shake scaling as trauma² (Squirrel
+ * Eiserloh's model) so small traumas barely move but a fresh hit jolts hard.
  */
 export class FollowCamera {
   readonly camera: THREE.PerspectiveCamera;
   private trauma = 0;
 
-  // Base framing offsets, in world units.
-  private static readonly HEIGHT = 70;
-  private static readonly BACK = 55;
+  // Base framing offsets, in world units. A high camera with a small back-offset
+  // is near-top-down: the whole area around the player stays on screen.
+  private static readonly HEIGHT = 108;
+  private static readonly BACK = 26;
   // Shake limits at full trauma.
   private static readonly MAX_OFFSET = 3.5; // positional jitter, world units
   private static readonly MAX_ROLL = 0.045; // camera roll, radians
