@@ -201,7 +201,7 @@ func quantizeHeading(dx, dy fixedp.Fixed) uint8 {
 
 // ResolveShot damages the nearest scav along a ray; returns the scav id, whether
 // it died, and whether anything was hit.
-func (fld *Field) ResolveShot(ox, oy, dx, dy, maxRange fixedp.Fixed) (uint32, bool, bool) {
+func (fld *Field) ResolveShot(ox, oy, dx, dy, maxRange fixedp.Fixed, damage int32) (uint32, bool, bool) {
 	best := -1
 	var bestDist fixedp.Fixed
 	for i := range fld.scavs {
@@ -227,7 +227,7 @@ func (fld *Field) ResolveShot(ox, oy, dx, dy, maxRange fixedp.Fixed) (uint32, bo
 		return 0, false, false
 	}
 	s := &fld.scavs[best]
-	s.Health -= 25
+	s.Health -= damage
 	if s.Health <= 0 {
 		s.respawn = respawnDelay // schedule a revive
 	}

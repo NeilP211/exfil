@@ -178,26 +178,28 @@ func DecodeSnapshotAck(b []byte) (uint32, error) {
 
 // --- Shoot ---
 
-// Shoot is a client's fire request.
+// Shoot is a client's fire request. Weapon selects the loadout slot (0–3).
 type Shoot struct {
 	Seq      uint32
 	ViewTick uint32
 	AimX     int32
 	AimY     int32
+	Weapon   uint8
 }
 
 func EncodeShoot(s Shoot) []byte {
-	b := make([]byte, 17)
+	b := make([]byte, 18)
 	b[0] = TypeShoot
 	binary.LittleEndian.PutUint32(b[1:], s.Seq)
 	binary.LittleEndian.PutUint32(b[5:], s.ViewTick)
 	binary.LittleEndian.PutUint32(b[9:], uint32(s.AimX))
 	binary.LittleEndian.PutUint32(b[13:], uint32(s.AimY))
+	b[17] = s.Weapon
 	return b
 }
 
 func DecodeShoot(b []byte) (Shoot, error) {
-	if len(b) != 17 || b[0] != TypeShoot {
+	if len(b) != 18 || b[0] != TypeShoot {
 		return Shoot{}, errBadMessage
 	}
 	return Shoot{
@@ -205,6 +207,7 @@ func DecodeShoot(b []byte) (Shoot, error) {
 		ViewTick: binary.LittleEndian.Uint32(b[5:]),
 		AimX:     int32(binary.LittleEndian.Uint32(b[9:])),
 		AimY:     int32(binary.LittleEndian.Uint32(b[13:])),
+		Weapon:   b[17],
 	}, nil
 }
 

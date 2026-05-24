@@ -140,10 +140,11 @@ export class GameConnection {
     this.send(encodeInput(seq, moveX, moveY));
   }
 
-  /** Send a fire request aimed in direction (aimX, aimY) at view tick. */
-  sendShoot(viewTick: number, aimX: number, aimY: number) {
+  /** Send a fire request with the given weapon, aimed in direction (aimX, aimY)
+   * at view tick. */
+  sendShoot(viewTick: number, aimX: number, aimY: number, weapon: number) {
     this.seq += 1;
-    this.send(encodeShoot(this.seq, viewTick, aimX, aimY));
+    this.send(encodeShoot(this.seq, viewTick, aimX, aimY, weapon));
   }
 
   /** Request to pick up a loot item by id. */

@@ -124,7 +124,7 @@ func TestScavShotBlockedByWall(t *testing.T) {
 	fld := NewField([]Spawn{{PosX: f(50), PosY: f(80)}}, 1)
 	id := fld.Alive()[0].ID
 	// Fire from (50,55) straight down (+y) at the scav; the wall is between them.
-	if hitID, _, ok := fld.ResolveShot(f(50), f(55), f(0), f(1), f(60)); ok && hitID == id {
+	if hitID, _, ok := fld.ResolveShot(f(50), f(55), f(0), f(1), f(60), 25); ok && hitID == id {
 		t.Fatal("a shot through a wall must not hit the scav")
 	}
 }
@@ -135,7 +135,7 @@ func TestScavShotKillsScav(t *testing.T) {
 	// Fire enough shots straight at it from (80,100) along +x (clear line).
 	killed := false
 	for i := 0; i < 20 && !killed; i++ {
-		if hitID, k, ok := fld.ResolveShot(f(80), f(100), f(1), f(0), f(60)); ok && hitID == id {
+		if hitID, k, ok := fld.ResolveShot(f(80), f(100), f(1), f(0), f(60), 25); ok && hitID == id {
 			killed = k
 		}
 	}
@@ -152,7 +152,7 @@ func TestScavRespawnsAfterDelay(t *testing.T) {
 	id := fld.Alive()[0].ID
 	// Kill it (50 hp, 25 per shot → 2 hits).
 	for i := 0; i < 2; i++ {
-		fld.ResolveShot(f(80), f(100), f(1), f(0), f(60))
+		fld.ResolveShot(f(80), f(100), f(1), f(0), f(60), 25)
 	}
 	if len(fld.Alive()) != 0 {
 		t.Fatal("scav should be dead after two hits")

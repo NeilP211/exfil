@@ -6,13 +6,8 @@ import (
 	"github.com/NeilP211/exfil/server/internal/metrics"
 	"github.com/NeilP211/exfil/server/internal/protocol"
 	"github.com/NeilP211/exfil/server/internal/sim"
+	"github.com/NeilP211/exfil/server/internal/weapon"
 )
-
-// ShotDamage is the health removed by one validated hit.
-const ShotDamage int32 = 25
-
-// shotRange is how far a shot travels, in whole units.
-var shotRange = fixedp.FromInt(60)
 
 // lineClear reports whether the straight segment from (ox,oy) to (tx,ty) is
 // free of walls — i.e. there is line of sight. It samples the segment at
@@ -31,8 +26,10 @@ func lineClear(ox, oy, tx, ty fixedp.Fixed) bool {
 }
 
 // ResolveShot validates a shot from `shooter` against the world rewound to the
-// shot's view tick (lag compensation), applies damage to the closest valid
-// target, and returns the authoritative Hit. ok is false if nothing was hit.
+// shot's view tick (lag compensation), applies the weapon's damage to the
+// targets its pellets hit, and returns the authoritative Hit for the
+// most-damaged target. A single-pellet weapon resolves one ray; a shotgun fans
+// several. ok is false if nothing was hit.
 func (l *Loop) ResolveShot(shooter int, s protocol.Shoot) (protocol.Hit, bool) {
 	past := l.RewindTo(s.ViewTick)
 
@@ -43,49 +40,64 @@ func (l *Loop) ResolveShot(shooter int, s protocol.Shoot) (protocol.Hit, bool) {
 	if !sp.Occupied || sp.Health <= 0 {
 		return protocol.Hit{}, false
 	}
-	aimX := fixedp.Fixed(s.AimX)
-	aimY := fixedp.Fixed(s.AimY)
+	st := weapon.Stats(s.Weapon)
+	rng := fixedp.FromInt(st.Range)
 
-	bestTarget := -1
-	var bestDist fixedp.Fixed
-	for slot := 0; slot < sim.MaxPlayers; slot++ {
-		if slot == shooter {
-			continue
+	// Accumulate damage per target across all pellets (a shotgun can land
+	// several pellets on the same target up close).
+	dmgByTarget := make(map[int]int32)
+	for _, dir := range weapon.PelletDirs(fixedp.Fixed(s.AimX), fixedp.Fixed(s.AimY), s.Weapon) {
+		bestTarget := -1
+		var bestDist fixedp.Fixed
+		for slot := 0; slot < sim.MaxPlayers; slot++ {
+			if slot == shooter {
+				continue
+			}
+			tp := past.Players[slot]
+			if !tp.Occupied || tp.Health <= 0 {
+				continue
+			}
+			if !hit.RayHitsCircle(sp.PosX, sp.PosY, dir[0], dir[1],
+				tp.PosX, tp.PosY, hit.PlayerRadius, rng) {
+				continue
+			}
+			// A wall between shooter and target blocks the pellet.
+			if !lineClear(sp.PosX, sp.PosY, tp.PosX, tp.PosY) {
+				continue
+			}
+			dx := tp.PosX.Sub(sp.PosX)
+			dy := tp.PosY.Sub(sp.PosY)
+			d := dx.Mul(dx).Add(dy.Mul(dy))
+			if bestTarget == -1 || d < bestDist {
+				bestTarget = slot
+				bestDist = d
+			}
 		}
-		tp := past.Players[slot]
-		if !tp.Occupied || tp.Health <= 0 {
-			continue
-		}
-		if !hit.RayHitsCircle(sp.PosX, sp.PosY, aimX, aimY,
-			tp.PosX, tp.PosY, hit.PlayerRadius, shotRange) {
-			continue
-		}
-		// A wall between shooter and target blocks the shot (line of sight).
-		if !lineClear(sp.PosX, sp.PosY, tp.PosX, tp.PosY) {
-			continue
-		}
-		dx := tp.PosX.Sub(sp.PosX)
-		dy := tp.PosY.Sub(sp.PosY)
-		d := dx.Mul(dx).Add(dy.Mul(dy))
-		if bestTarget == -1 || d < bestDist {
-			bestTarget = slot
-			bestDist = d
+		if bestTarget != -1 {
+			dmgByTarget[bestTarget] += st.Damage
 		}
 	}
-	if bestTarget == -1 {
+	if len(dmgByTarget) == 0 {
 		return protocol.Hit{}, false
 	}
 
-	live := &l.world.Players[bestTarget]
-	live.Health -= ShotDamage
-	if live.Health < 0 {
-		live.Health = 0
+	// Apply damage to every target hit; report the one that took the most.
+	primary, primaryDmg := -1, int32(0)
+	for slot, dmg := range dmgByTarget {
+		live := &l.world.Players[slot]
+		live.Health -= dmg
+		if live.Health < 0 {
+			live.Health = 0
+		}
+		if dmg > primaryDmg {
+			primary, primaryDmg = slot, dmg
+		}
 	}
 	metrics.HitsTotal.Inc()
 	return protocol.Hit{
 		Shooter:      uint8(shooter),
-		Target:       uint8(bestTarget),
-		Damage:       ShotDamage,
-		TargetHealth: live.Health,
+		Target:       uint8(primary),
+		Damage:       primaryDmg,
+		TargetHealth: l.world.Players[primary].Health,
 	}, true
 }

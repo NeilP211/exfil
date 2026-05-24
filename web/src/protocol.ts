@@ -49,15 +49,16 @@ export function encodeSnapshotAck(tick: number): Uint8Array {
 }
 
 export function encodeShoot(
-  seq: number, viewTick: number, aimX: number, aimY: number,
+  seq: number, viewTick: number, aimX: number, aimY: number, weapon: number,
 ): Uint8Array {
-  const b = new Uint8Array(17);
+  const b = new Uint8Array(18);
   const dv = new DataView(b.buffer);
   b[0] = TYPE_SHOOT;
   dv.setUint32(1, seq, true);
   dv.setUint32(5, viewTick, true);
   dv.setInt32(9, aimX, true);
   dv.setInt32(13, aimY, true);
+  b[17] = weapon;
   return b;
 }
 
