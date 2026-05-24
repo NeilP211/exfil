@@ -45,6 +45,21 @@ func TestShotMissesWhenAimIsOff(t *testing.T) {
 	}
 }
 
+func TestShotBlockedByWall(t *testing.T) {
+	loop := NewLoop()
+	loop.AddPlayer(0)
+	loop.AddPlayer(1)
+	// Wall 1 [20,20,25,60] sits between shooter (10,40) and target (40,40).
+	loop.SetPosForTest(0, 10, 40)
+	loop.SetPosForTest(1, 40, 40)
+	loop.Tick()
+	if _, ok := loop.ResolveShot(0, protocol.Shoot{
+		ViewTick: loop.World().Tick, AimX: 65536, AimY: 0,
+	}); ok {
+		t.Fatal("a shot through a wall must not register a hit")
+	}
+}
+
 func TestDeadShooterCannotHit(t *testing.T) {
 	loop := NewLoop()
 	loop.AddPlayer(0)
