@@ -15,6 +15,10 @@ pub fn step(world: &mut WorldState, inputs: &[PlayerInput; MAX_PLAYERS]) {
         if !world.players[slot].occupied {
             continue;
         }
+        // A downed player (health <= 0) is frozen: no movement is applied.
+        if world.players[slot].health <= 0 {
+            continue;
+        }
         let inp = inputs[slot];
         let diagonal = inp.move_x != 0 && inp.move_y != 0;
         let axis = |v: i8| -> Fixed {
@@ -67,6 +71,20 @@ mod tests {
         inputs[0].move_x = 1;
         step(&mut w, &inputs);
         assert!(w.players[0].pos_x > start);
+    }
+
+    #[test]
+    fn dead_player_does_not_move() {
+        let mut w = WorldState::new();
+        w.spawn(0);
+        w.players[0].health = 0;
+        let start = w.players[0].pos_x;
+        let mut inputs = idle();
+        inputs[0].move_x = 1;
+        for _ in 0..16 {
+            step(&mut w, &inputs);
+        }
+        assert_eq!(w.players[0].pos_x, start); // a downed player is frozen
     }
 
     #[test]

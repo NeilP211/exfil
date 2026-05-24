@@ -55,6 +55,10 @@ func Step(w *WorldState, inputs *[MaxPlayers]PlayerInput) {
 		if !w.Players[slot].Occupied {
 			continue
 		}
+		// A downed player (health <= 0) is frozen: no movement is applied.
+		if w.Players[slot].Health <= 0 {
+			continue
+		}
 		in := inputs[slot]
 		diagonal := in.MoveX != 0 && in.MoveY != 0
 		axis := func(v int8) fixedp.Fixed {

@@ -45,6 +45,21 @@ func TestShotMissesWhenAimIsOff(t *testing.T) {
 	}
 }
 
+func TestDeadShooterCannotHit(t *testing.T) {
+	loop := NewLoop()
+	loop.AddPlayer(0)
+	loop.AddPlayer(1)
+	loop.SetPosForTest(0, 10, 10)
+	loop.SetPosForTest(1, 20, 10)
+	loop.SetHealthForTest(0, 0) // shooter is down
+	loop.Tick()
+	if _, ok := loop.ResolveShot(0, protocol.Shoot{
+		ViewTick: loop.World().Tick, AimX: 65536, AimY: 0,
+	}); ok {
+		t.Fatal("a downed shooter must not register hits")
+	}
+}
+
 func TestLagCompensationUsesRewoundPositions(t *testing.T) {
 	loop := NewLoop()
 	loop.AddPlayer(0)

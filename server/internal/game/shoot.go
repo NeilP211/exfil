@@ -24,7 +24,7 @@ func (l *Loop) ResolveShot(shooter int, s protocol.Shoot) (protocol.Hit, bool) {
 	defer l.mu.Unlock()
 
 	sp := past.Players[shooter]
-	if !sp.Occupied {
+	if !sp.Occupied || sp.Health <= 0 {
 		return protocol.Hit{}, false
 	}
 	aimX := fixedp.Fixed(s.AimX)
