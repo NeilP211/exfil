@@ -214,6 +214,7 @@ pub struct Shoot {
     pub view_tick: u32,
     pub aim_x: i32,
     pub aim_y: i32,
+    pub weapon: u8,
 }
 
 pub fn encode_shoot(s: Shoot) -> Vec<u8> {
@@ -222,11 +223,12 @@ pub fn encode_shoot(s: Shoot) -> Vec<u8> {
     b.extend_from_slice(&s.view_tick.to_le_bytes());
     b.extend_from_slice(&s.aim_x.to_le_bytes());
     b.extend_from_slice(&s.aim_y.to_le_bytes());
+    b.push(s.weapon);
     b
 }
 
 pub fn decode_shoot(b: &[u8]) -> Result<Shoot, DecodeError> {
-    if b.len() != 17 || b[0] != TYPE_SHOOT {
+    if b.len() != 18 || b[0] != TYPE_SHOOT {
         return Err(DecodeError);
     }
     Ok(Shoot {
@@ -234,6 +236,7 @@ pub fn decode_shoot(b: &[u8]) -> Result<Shoot, DecodeError> {
         view_tick: rd_u32(b, 5),
         aim_x: rd_u32(b, 9) as i32,
         aim_y: rd_u32(b, 13) as i32,
+        weapon: b[17],
     })
 }
 
@@ -411,7 +414,7 @@ mod tests {
 
     #[test]
     fn shoot_round_trip() {
-        let s = Shoot { seq: 8, view_tick: 100, aim_x: 65536, aim_y: -65536 };
+        let s = Shoot { seq: 8, view_tick: 100, aim_x: 65536, aim_y: -65536, weapon: 3 };
         assert_eq!(decode_shoot(&encode_shoot(s)).unwrap(), s);
     }
 

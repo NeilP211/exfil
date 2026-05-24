@@ -21,6 +21,7 @@ import { NetcodeControls } from "./components/NetcodeControls";
 import { Scoreboard } from "./components/Scoreboard";
 import { Stash } from "./components/Stash";
 import { nearestLoot } from "./gameHelpers";
+import { WEAPONS, pelletDirs } from "./weapons";
 import {
   EXTRACTION_ZONES, pointInZone, clipRayToWalls,
   PLAYER_MAX_HEALTH, SCAV_MAX_HEALTH,
@@ -97,6 +98,17 @@ export function Match({ serverUrl, onExit }: MatchProps) {
     setSimLatencyMs(n);
   }, []);
 
+  // Weapon loadout. State drives the HUD; refs are read by the fire path so
+  // switching/firing never re-runs the connection effect.
+  const [weapon, setWeapon] = useState(0);
+  const weaponRef = useRef(0);
+  const mouseDownRef = useRef(false);
+  const lastFireRef = useRef(0);
+  const selectWeapon = useCallback((id: number) => {
+    weaponRef.current = id;
+    setWeapon(id);
+  }, []);
+
   // Transient hit notification: "Hit slot N" shown briefly.
   const [hitNote, setHitNote] = useState<string | null>(null);
   const hitNoteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -145,6 +157,41 @@ export function Match({ serverUrl, onExit }: MatchProps) {
     hitNoteTimerRef.current = setTimeout(() => setHitNote(null), 1500);
   }, []);
 
+  // Fire the current weapon: rate-limited by the weapon's cadence, sends an
+  // authoritative shoot, and draws the pellet tracer(s) clipped at walls. Used
+  // by both the click handler (semi) and the auto-fire loop (full-auto held).
+  const fireWeapon = useCallback(() => {
+    const gc = gameClientRef.current;
+    const c = connRef.current;
+    if (!gc || !c) return;
+    const hp = healthMapRef.current.get(localSlotRef.current);
+    if (hp !== undefined && hp <= 0) return; // downed: can't shoot
+    const w = WEAPONS[weaponRef.current];
+    const now = performance.now();
+    if (now - lastFireRef.current < w.fireMs) return; // respect fire rate
+    const world = gameViewRef.current?.screenToWorld(mousePxRef.current.x, mousePxRef.current.y);
+    if (!world) return;
+    const localX = gc.local_x();
+    const localY = gc.local_y();
+    const aimDx = world.x - localX;
+    const aimDy = world.y - localY;
+    if (aimDx === 0 && aimDy === 0) return;
+    lastFireRef.current = now;
+
+    c.sendShoot(
+      gc.latest_tick(),
+      Math.round(aimDx * FIXED_ONE),
+      Math.round(aimDy * FIXED_ONE),
+      weaponRef.current,
+    );
+
+    // Draw one tracer per pellet, clipped at the first wall it hits.
+    for (const dir of pelletDirs(aimDx, aimDy, w)) {
+      const end = clipRayToWalls(localX, localY, localX + dir.dx * w.range, localY + dir.dy * w.range);
+      shotQueueRef.current.push({ fromX: localX, fromY: localY, toX: end.x, toY: end.y, kind: "player" });
+    }
+  }, []);
+
   useEffect(() => {
     let inputIntervalId: ReturnType<typeof setInterval> | null = null;
     let rafId: number | null = null;
@@ -153,6 +200,12 @@ export function Match({ serverUrl, onExit }: MatchProps) {
     // ---- key listeners ----
     const onKeyDown = (e: KeyboardEvent) => {
       keysRef.current.add(e.code);
+
+      // Weapon select on 1–4.
+      if (e.code >= "Digit1" && e.code <= "Digit4") {
+        selectWeapon(Number(e.code.slice(5)) - 1);
+        return;
+      }
 
       // Pickup on E or F.
       if (e.code === "KeyE" || e.code === "KeyF") {
@@ -270,6 +323,9 @@ export function Match({ serverUrl, onExit }: MatchProps) {
         const seq = gc.predict(moveX, moveY);
         c.sendInputWithSeq(seq, moveX, moveY);
         diag.recordInputSent(seq, performance.now());
+
+        // Full-auto: keep firing while the mouse is held.
+        if (mouseDownRef.current && WEAPONS[weaponRef.current].auto) fireWeapon();
       }, 16);
 
       // 4. rAF render loop.
@@ -451,42 +507,25 @@ export function Match({ serverUrl, onExit }: MatchProps) {
 
     const onMouseDown = (e: MouseEvent) => {
       if (e.button !== 0) return; // left-click only
-      const gc = gameClientRef.current;
-      const c = connRef.current;
-      if (!gc || !c) return;
-      // A downed player cannot shoot (server rejects it too).
-      const hp = healthMapRef.current.get(localSlotRef.current);
-      if (hp !== undefined && hp <= 0) return;
-
       const rect = container.getBoundingClientRect();
-      // Map the click to a world-ground point via the active renderer (a ground
-      // raycast in 3D, the linear pixel map in 2D). Null means the click missed
-      // the ground (only possible in 3D); ignore the shot in that case.
-      const world = gameViewRef.current?.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
-      if (!world) return;
-
-      const localX = gc.local_x();
-      const localY = gc.local_y();
-
-      // Encode the aim direction in Q16.16 (the server normalises it).
-      const aimX = Math.round((world.x - localX) * FIXED_ONE);
-      const aimY = Math.round((world.y - localY) * FIXED_ONE);
-      c.sendShoot(gc.latest_tick(), aimX, aimY);
-
-      // Player's own shot — the 3D renderer's TracerPool reads the shot queue.
-      // Clip the visible beam at the first wall so it stops at cover (the server
-      // already refuses to register a hit through a wall).
-      const end = clipRayToWalls(localX, localY, world.x, world.y);
-      shotQueueRef.current.push({ fromX: localX, fromY: localY, toX: end.x, toY: end.y, kind: "player" });
+      mousePxRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      mouseDownRef.current = true; // full-auto weapons keep firing in the loop
+      fireWeapon();
+    };
+    const onMouseUp = (e: MouseEvent) => {
+      if (e.button === 0) mouseDownRef.current = false;
     };
 
     container.addEventListener("mousemove", onMouseMove);
     container.addEventListener("mousedown", onMouseDown);
+    // Listen on window so releasing off-canvas still stops full-auto fire.
+    window.addEventListener("mouseup", onMouseUp);
     return () => {
       container.removeEventListener("mousemove", onMouseMove);
       container.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("mouseup", onMouseUp);
     };
-  }, [status]);
+  }, [status, fireWeapon]);
 
   // Age out kill-feed entries after a few seconds.
   useEffect(() => {
@@ -522,11 +561,11 @@ export function Match({ serverUrl, onExit }: MatchProps) {
   }
 
   return (
-    <div className="screen" style={{ position: "relative", display: "flex", flexDirection: "row", gap: "0", padding: 0 }}>
-      {/* Canvas area */}
+    <div className="screen" style={{ position: "relative", display: "flex", flexDirection: "row", gap: "0", padding: 0, height: "100vh", width: "100%" }}>
+      {/* Canvas area — fills the viewport beside the sidebar */}
       <div
         ref={canvasContainerRef}
-        style={{ position: "relative", flexShrink: 0, cursor: "crosshair" }}
+        style={{ position: "relative", flex: 1, minWidth: 0, height: "100%", cursor: "crosshair" }}
       >
         <GameView ref={gameViewRef} state={renderState} />
         {(inExtract || extractProgress > 0) && (
@@ -633,6 +672,38 @@ export function Match({ serverUrl, onExit }: MatchProps) {
             })}
           </div>
         )}
+        {/* Weapon loadout bar (1–4 to switch). */}
+        <div
+          style={{
+            position: "absolute",
+            bottom: 8,
+            left: 8,
+            display: "flex",
+            gap: 6,
+            fontFamily: "ui-monospace, monospace",
+            fontSize: "0.72rem",
+            pointerEvents: "none",
+          }}
+        >
+          {WEAPONS.map((w) => {
+            const active = w.id === weapon;
+            return (
+              <div
+                key={w.id}
+                style={{
+                  padding: "3px 8px",
+                  borderRadius: 4,
+                  border: `1px solid ${active ? "#2ee6ff" : "rgba(120,140,160,0.35)"}`,
+                  background: active ? "rgba(46,230,255,0.18)" : "rgba(8,10,16,0.6)",
+                  color: active ? "#cfe9ff" : "#8a93a3",
+                  fontWeight: active ? 700 : 400,
+                }}
+              >
+                {w.id + 1} {w.name}
+              </div>
+            );
+          })}
+        </div>
         {dead && (
           <div
             style={{
@@ -680,6 +751,7 @@ export function Match({ serverUrl, onExit }: MatchProps) {
         <div style={{ padding: "0.5rem 1rem", fontSize: "0.75rem", color: "#666", marginTop: "auto" }}>
           <p style={{ margin: "0 0 2px" }}>LMB — shoot</p>
           <p style={{ margin: "0 0 2px" }}>WASD — move</p>
+          <p style={{ margin: "0 0 2px" }}>1–4 — switch weapon</p>
           <p style={{ margin: 0 }}>E / F — pickup</p>
         </div>
       </div>

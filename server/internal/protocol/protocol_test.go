@@ -63,8 +63,8 @@ func TestEncodeDecodeSnapshotAck(t *testing.T) {
 }
 
 func TestEncodeDecodeShoot(t *testing.T) {
-	got, err := DecodeShoot(EncodeShoot(Shoot{Seq: 8, ViewTick: 100, AimX: 65536, AimY: -65536}))
-	if err != nil || got.Seq != 8 || got.ViewTick != 100 || got.AimX != 65536 || got.AimY != -65536 {
+	got, err := DecodeShoot(EncodeShoot(Shoot{Seq: 8, ViewTick: 100, AimX: 65536, AimY: -65536, Weapon: 3}))
+	if err != nil || got.Seq != 8 || got.ViewTick != 100 || got.AimX != 65536 || got.AimY != -65536 || got.Weapon != 3 {
 		t.Fatalf("shoot round-trip: %+v err=%v", got, err)
 	}
 }

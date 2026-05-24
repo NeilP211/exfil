@@ -77,7 +77,8 @@ Exfil is under active development. Next up:
 - **Real loot** — functional items you pick up and use, not just markers on the ground.
 - **Loot persistence** — a Tarkov-style stash that survives across raids (extract to keep it, die and lose it), backed by Postgres.
 - **Multiple maps** — more arenas with distinct layouts and extraction routes.
-- **Multiple guns** — different weapons with their own ranges, fire rates, and damage profiles.
+
+You already spawn with a four-weapon loadout — pistol, auto rifle, sniper, and shotgun, each with its own range, fire rate, and damage (press 1–4 to switch).
 
 ## Engineering notes
 

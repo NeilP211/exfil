@@ -30,6 +30,27 @@ func TestShotHitsLinedUpTarget(t *testing.T) {
 	}
 }
 
+func TestWeaponDamageVaries(t *testing.T) {
+	fire := func(weapon uint8) int32 {
+		loop := NewLoop()
+		loop.AddPlayer(0)
+		loop.AddPlayer(1)
+		loop.SetPosForTest(0, 10, 10)
+		loop.SetPosForTest(1, 20, 10)
+		loop.Tick()
+		h, ok := loop.ResolveShot(0, protocol.Shoot{
+			ViewTick: loop.World().Tick, AimX: 65536, AimY: 0, Weapon: weapon,
+		})
+		if !ok {
+			t.Fatalf("weapon %d should hit the lined-up target", weapon)
+		}
+		return h.Damage
+	}
+	if fire(2) <= fire(0) { // sniper vs pistol
+		t.Fatal("the sniper should deal more damage than the pistol")
+	}
+}
+
 func TestShotMissesWhenAimIsOff(t *testing.T) {
 	loop := NewLoop()
 	loop.AddPlayer(0)

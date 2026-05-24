@@ -29,8 +29,14 @@ export const GameView = forwardRef<GameViewHandle, GameViewProps>(
       const canvas = canvasRef.current;
       if (!canvas) return;
       const renderer: GameRenderer = new Renderer3D(canvas);
-      renderer.resize(stateRef.current.size);
       rendererRef.current = renderer;
+
+      // Size the drawing surface to however much room the canvas's box has,
+      // and keep it in sync as the window/layout changes.
+      const fit = () => renderer.resize(canvas.clientWidth, canvas.clientHeight);
+      fit();
+      const ro = new ResizeObserver(fit);
+      ro.observe(canvas);
 
       let raf = 0;
       const loop = () => {
@@ -41,6 +47,7 @@ export const GameView = forwardRef<GameViewHandle, GameViewProps>(
 
       return () => {
         cancelAnimationFrame(raf);
+        ro.disconnect();
         renderer.dispose();
         rendererRef.current = null;
       };

@@ -12,6 +12,7 @@ import (
 	"github.com/NeilP211/exfil/server/internal/protocol"
 	"github.com/NeilP211/exfil/server/internal/scav"
 	"github.com/NeilP211/exfil/server/internal/sim"
+	"github.com/NeilP211/exfil/server/internal/weapon"
 )
 
 // ErrGameFull is returned by Join when every slot is taken.
@@ -250,14 +251,19 @@ func (h *Hub) ScavList() []scav.Scav {
 	return h.scavs.Alive()
 }
 
-// ResolveScavShot damages the nearest scav along a shot's ray. The shot's
-// origin is the shooter's current position.
+// ResolveScavShot damages scavs along a shot's pellets (one ray for most
+// weapons, a fan for the shotgun), using the weapon's damage and range. The
+// shot's origin is the shooter's current position.
 func (h *Hub) ResolveScavShot(shooterSlot int, s protocol.Shoot) {
 	w := h.loop.World()
 	sp := w.Players[shooterSlot]
+	st := weapon.Stats(s.Weapon)
+	rng := fixedp.FromInt(st.Range)
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.scavs.ResolveShot(sp.PosX, sp.PosY, fixedp.Fixed(s.AimX), fixedp.Fixed(s.AimY), fixedp.FromInt(60))
+	for _, dir := range weapon.PelletDirs(fixedp.Fixed(s.AimX), fixedp.Fixed(s.AimY), s.Weapon) {
+		h.scavs.ResolveShot(sp.PosX, sp.PosY, dir[0], dir[1], rng, st.Damage)
+	}
 }
 
 // SeedScavForTest replaces the scav field with one scav at (x,y). Test only.

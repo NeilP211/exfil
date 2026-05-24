@@ -51,13 +51,14 @@ export class PostFX {
     renderer: THREE.WebGLRenderer,
     scene: THREE.Scene,
     camera: THREE.Camera,
-    size: number,
+    width: number,
+    height: number,
   ) {
     this.pixelRatio = renderer.getPixelRatio();
     this.composer = new EffectComposer(renderer);
     this.composer.addPass(new RenderPass(scene, camera));
 
-    const bloom = new UnrealBloomPass(new THREE.Vector2(size, size), 0.85, 0.4, 0.6);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.85, 0.4, 0.6);
     this.composer.addPass(bloom);
 
     this.composer.addPass(new ShaderPass(NeonGradeShader));
@@ -66,13 +67,15 @@ export class PostFX {
     this.composer.addPass(this.fxaa);
 
     this.composer.addPass(new OutputPass());
-    this.resize(size);
+    this.resize(width, height);
   }
 
-  resize(size: number): void {
-    this.composer.setSize(size, size);
-    const inv = 1 / (size * this.pixelRatio);
-    this.fxaa.material.uniforms["resolution"].value.set(inv, inv);
+  resize(width: number, height: number): void {
+    this.composer.setSize(width, height);
+    this.fxaa.material.uniforms["resolution"].value.set(
+      1 / (width * this.pixelRatio),
+      1 / (height * this.pixelRatio),
+    );
   }
 
   render(): void {

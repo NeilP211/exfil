@@ -66,8 +66,8 @@ func serve(ctx context.Context, conn *websocket.Conn, h *hub.Hub) {
 	now := time.Now()
 	// A legitimate client sends ~64 inputs/s; allow generous headroom.
 	inputBucket := anticheat.NewBucket(192, 192, now)
-	// A weapon fires a few times a second at most.
-	shotBucket := anticheat.NewBucket(8, 8, now)
+	// Anti-cheat shot rate cap. Headroom for the auto rifle's ~11 shots/sec.
+	shotBucket := anticheat.NewBucket(16, 16, now)
 
 	w0 := h.Loop().World()
 	welcome := protocol.EncodeWelcome(uint8(client.Slot), w0.Tick)

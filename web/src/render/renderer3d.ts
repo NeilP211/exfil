@@ -27,7 +27,8 @@ export class Renderer3D implements GameRenderer {
   private postfx: PostFX;
   private raycaster = new THREE.Raycaster();
   private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  private size = 600;
+  private width = 800;
+  private height = 600;
   private lastT = performance.now();
 
   private actors: ActorPool;
@@ -43,6 +44,7 @@ export class Renderer3D implements GameRenderer {
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.renderer.setClearColor(COLORS.background);
 
     buildNeonWorld(this.scene);
@@ -60,14 +62,15 @@ export class Renderer3D implements GameRenderer {
     this.aimMarker.visible = false;
     this.scene.add(this.aimMarker);
 
-    this.postfx = new PostFX(this.renderer, this.scene, this.follow.camera, this.size);
+    this.postfx = new PostFX(this.renderer, this.scene, this.follow.camera, this.width, this.height);
   }
 
-  resize(size: number): void {
-    this.size = size;
-    this.renderer.setSize(size, size, false);
-    this.follow.resize(1);
-    this.postfx.resize(size);
+  resize(width: number, height: number): void {
+    this.width = Math.max(1, width);
+    this.height = Math.max(1, height);
+    this.renderer.setSize(this.width, this.height, false);
+    this.follow.resize(this.width / this.height);
+    this.postfx.resize(this.width, this.height);
   }
 
   render(state: RenderState): void {
@@ -118,8 +121,8 @@ export class Renderer3D implements GameRenderer {
 
   screenToWorld(pxPixel: number, pyPixel: number): { x: number; y: number } | null {
     const ndc = new THREE.Vector2(
-      (pxPixel / this.size) * 2 - 1,
-      -((pyPixel / this.size) * 2 - 1),
+      (pxPixel / this.width) * 2 - 1,
+      -((pyPixel / this.height) * 2 - 1),
     );
     this.raycaster.setFromCamera(ndc, this.follow.camera);
     const hit = new THREE.Vector3();
