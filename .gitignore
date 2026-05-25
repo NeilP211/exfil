@@ -11,6 +11,5 @@ client/pkg
 server/harness
 *.tsbuildinfo
 
-# brainstorming visual companion + verify screenshots
-.superpowers/
+# local screenshots
 .verify-shots/
