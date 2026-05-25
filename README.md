@@ -116,4 +116,4 @@ Exfil is under active development. Next up:
 ## Engineering notes
 
 - **Deploy-ready:** the server packages as a distroless Docker image for Fly.io; the web client is a static build for Cloudflare Pages. Dockerfiles, `fly.toml`, and Cloudflare config are checked in and build-verified — see [`deploy/README.md`](deploy/README.md).
-- **Design docs:** specs and step-by-step implementation plans live in [`docs/superpowers/specs/`](docs/superpowers/specs/) and [`docs/superpowers/plans/`](docs/superpowers/plans/); the deterministic-simulation contract is [`protocol/SIMULATION.md`](protocol/SIMULATION.md).
+- **Design docs:** the deterministic-simulation contract is documented in [`protocol/SIMULATION.md`](protocol/SIMULATION.md).
