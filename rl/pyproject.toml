@@ -1,0 +1,26 @@
+[project]
+name = "exfil-rl"
+version = "0.1.0"
+description = "Self-play PPO agents trained on Exfil's bit-exact deterministic sim"
+requires-python = ">=3.10"
+dependencies = [
+    "gymnasium>=0.29",
+    "stable-baselines3>=2.3",
+    "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+exfil-rl = "exfil_rl.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["exfil_rl*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -8,6 +8,18 @@
 
 ---
 
+## Self-play RL on the real sim
+
+[`rl/`](rl/) trains reinforcement-learning agents to play Exfil raids on the
+**actual deterministic simulation** the game ships. The Python movement port is
+validated **bit-exact** against the cross-language conformance corpus (2000
+ticks, every FNV-1a world hash matches the Rust sim), so the agents learn on the
+real maze and physics. A PPO agent trained with a **self-play curriculum**
+(random -> scripted -> a mixed opponent pool) learns line-of-sight hitscan
+combat and extraction-hold play, reaching a **100% win rate vs random (by
+extraction) and vs a scripted aggressor (by elimination)**. See
+[`rl/README.md`](rl/README.md).
+
 ## Why I built it
 
 I play Tarkov, and like everyone who plays it I spent a lot of time complaining about desync and "peeker's advantage." Instead of complaining, I wanted to actually understand the tradeoffs competitive shooters make — tick rate, client prediction, lag compensation, favor-the-shooter vs favor-the-defender — by building the netcode myself. Exfil is a top-down extraction shooter that exists to make those tradeoffs **visible and tunable**.
