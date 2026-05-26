@@ -1,6 +1,6 @@
 # Exfil
 
-**A browser-playable, authoritative-server extraction shooter — built to understand competitive-shooter netcode from the engineer's side.**
+**A browser-playable, extraction shooter. Built to understand competitive-shooter netcode from the engineer's side (peek mechanics)**
 
 64Hz authoritative simulation · client-side prediction & reconciliation · lag-compensated hit registration · delta-compressed snapshots · a *measured* peeker's-advantage window you can tune live in the browser.
 
@@ -20,13 +20,13 @@ combat and extraction-hold play, reaching a **100% win rate vs random (by
 extraction) and vs a scripted aggressor (by elimination)**. See
 [`rl/README.md`](rl/README.md).
 
-## Why I built it
+## Inspo
 
-I play Tarkov, and like everyone who plays it I spent a lot of time complaining about desync and "peeker's advantage." Instead of complaining, I wanted to actually understand the tradeoffs competitive shooters make — tick rate, client prediction, lag compensation, favor-the-shooter vs favor-the-defender — by building the netcode myself. Exfil is a top-down extraction shooter that exists to make those tradeoffs **visible and tunable**.
+I used to play Tarkov, and like everyone who plays it I spent a lot of time complaining about "peeker's advantage." I have this distinct memory of sitting in a market corner thinking I was safe to heal and getting bum-rushed, only to have 0 time to shoot back. I wanted to actually understand the tradeoffs competitive shooters make by building the netcode myself. Exfil is a top-down extraction shooter that's built to make tradeoffs **visible**.
 
 ## The game
 
-You spawn into a neon maze with a four-weapon loadout. **Fight or dodge the AI scavs, then reach a green extraction zone and hold it for three seconds to get out alive** — die and you go back to the lobby with nothing. The whole thing runs in the browser against a real authoritative game server; the right sidebar is a live readout of the netcode doing its job.
+You spawn into a neon maze with a four-weapon loadout. **Fight or dodge the AI scavs, then reach a green extraction zone and hold it for three seconds to get out alive**. The whole thing runs in the browser against a real authoritative game server; the right sidebar is a live readout of the netcode doing its job.
 
 ![Overview — the neon maze of rooms and corridors, AI scavs, the loadout bar, and the live netcode sidebar (ping, tick rate, prediction error, peeker's-advantage) with the kill feed up top.](docs/assets/gameplay.png)
 
@@ -51,7 +51,7 @@ You carry all four from the start (press 1–4); each is a distinct, server-auth
 | 3 | **Sniper** | 90 | long | slow, near one-shot |
 | 4 | **Shotgun** | 12 × 7 pellets | short | **spread** — devastating up close |
 
-Shots are validated on the server and blocked by walls — you have to clear the corner to land a hit, which is exactly the situation where the netcode matters.
+Shots are validated on the server and blocked by walls. This type of situation is where the netcode matters.
 
 ## What it demonstrates
 
@@ -67,7 +67,7 @@ This is a distributed-systems / real-time-netcode project dressed up as a game. 
 
 ## Feel the netcode yourself
 
-The in-game HUD shows live **ping, server tick, prediction error, packets/sec, and the peeker's-advantage window**. Two sliders let you **inject simulated latency** and **tune the interpolation buffer** in real time — and watch the peeker's-advantage number move as you trade smoothness against fairness. This is the demo equivalent of the interview answer: not "I know what peeker's advantage is," but "here's how tuning the interpolation buffer changes it, in milliseconds."
+The in-game HUD shows live **ping, server tick, prediction error, packets/sec, and the peeker's-advantage window**. Two sliders let you **inject simulated latency** and **tune the interpolation buffer** in real time — and watch the peeker's-advantage number move as you trade smoothness against fairness. 
 
 ![Netcode HUD in action — with 80 ms of simulated latency injected, ping reads ~99 ms, prediction error goes non-zero as the client reconciles, and the peeker's-advantage window has climbed to ~174 ms.](docs/assets/netcode-hud.png)
 
@@ -117,15 +117,13 @@ make test    # Go (-race) + Rust + cross-language conformance
 
 The verification harness — `cd server && go run ./cmd/harness` — prints the measured snapshot sizes, hit-registration accuracy across ping ranges, and the peeker's-advantage sweep.
 
-## Roadmap
-
 Exfil is under active development. Next up:
 
-- **Real loot** — functional items you pick up and use, not just markers on the ground.
+- **Real loot** — functional items you pick up and use.
 - **Loot persistence** — a Tarkov-style stash that survives across raids (extract to keep it, die and lose it), backed by Postgres.
-- **Multiple maps** — more arenas with distinct layouts and extraction routes.
+- **Multiple maps** — more arenas with distinct layouts.
 
-## Engineering notes
+## Notes
 
 - **Deploy-ready:** the server packages as a distroless Docker image for Fly.io; the web client is a static build for Cloudflare Pages. Dockerfiles, `fly.toml`, and Cloudflare config are checked in and build-verified — see [`deploy/README.md`](deploy/README.md).
 - **Design docs:** the deterministic-simulation contract is documented in [`protocol/SIMULATION.md`](protocol/SIMULATION.md).
