@@ -24,6 +24,10 @@ type Client struct{ Slot int }
 // maxShotLog bounds the retained scav-shot history (broadcast to clients).
 const maxShotLog = 256
 
+// spawnGraceTicks is how long (~3s at 64Hz) a just-spawned player stays
+// invisible to scavs, so you are not killed before you can move.
+const spawnGraceTicks = 192
+
 // Hub owns the slot allocator and mediates access to one game Loop.
 type Hub struct {
 	mu          sync.Mutex
@@ -33,6 +37,7 @@ type Hub struct {
 	inventories [sim.MaxPlayers]*loot.Inventory
 	outcomes    [sim.MaxPlayers]Outcome
 	extractHold [sim.MaxPlayers]int // ticks held in an open extraction zone
+	spawnGrace  [sim.MaxPlayers]int // ticks a freshly-spawned player is invisible to scavs
 	scavs       *scav.Field
 
 	// shotLog is a rolling buffer of scav shots fired, broadcast to clients so
@@ -62,13 +67,14 @@ func NewHub(loop *game.Loop) *Hub {
 // zones) so the exits are reachable rather than blind death funnels — you still
 // meet scavs while looting the side rooms. (Connectivity is asserted by a test.)
 func defaultScavSpawns() []scav.Spawn {
+	// Four scavs, one per corner room, deep enough that no wall-line reaches the
+	// centre spawn (no instant sightline). Combined with spawn protection you get
+	// breathing room and engage by peeking, rather than spawning into crossfire.
 	return []scav.Spawn{
-		{PosX: fixedp.FromInt(32), PosY: fixedp.FromInt(100)},  // west room
-		{PosX: fixedp.FromInt(168), PosY: fixedp.FromInt(100)}, // east room
-		{PosX: fixedp.FromInt(50), PosY: fixedp.FromInt(32)},   // NW room
-		{PosX: fixedp.FromInt(150), PosY: fixedp.FromInt(32)},  // NE room
-		{PosX: fixedp.FromInt(50), PosY: fixedp.FromInt(168)},  // SW room
-		{PosX: fixedp.FromInt(150), PosY: fixedp.FromInt(168)}, // SE room
+		{PosX: fixedp.FromInt(45), PosY: fixedp.FromInt(45)},   // NW room
+		{PosX: fixedp.FromInt(155), PosY: fixedp.FromInt(45)},  // NE room
+		{PosX: fixedp.FromInt(45), PosY: fixedp.FromInt(155)},  // SW room
+		{PosX: fixedp.FromInt(155), PosY: fixedp.FromInt(155)}, // SE room
 	}
 }
 
@@ -84,6 +90,7 @@ func (h *Hub) Join() (*Client, error) {
 		return nil, ErrGameFull
 	}
 	h.loop.AddPlayer(slot)
+	h.spawnGrace[slot] = spawnGraceTicks // ~3s of protection: scavs can't target you yet
 	// Start a fresh raid for this slot: clear any prior match state left behind
 	// by a previous player (otherwise a reused slot inherits e.g. an Extracted
 	// outcome and the new client is told it has already extracted).
@@ -185,16 +192,21 @@ func (h *Hub) SeedLootForTest(t loot.ItemType, x, y int32) uint32 {
 // scav melee damage to players.
 func (h *Hub) TickScavs() {
 	w := h.loop.World()
+	h.mu.Lock()
 	var players []scav.PlayerPos
 	for slot := 0; slot < sim.MaxPlayers; slot++ {
 		p := w.Players[slot]
-		if p.Occupied {
-			players = append(players, scav.PlayerPos{
-				Slot: slot, X: p.PosX, Y: p.PosY, Alive: p.Health > 0,
-			})
+		if !p.Occupied {
+			continue
 		}
+		if h.spawnGrace[slot] > 0 {
+			h.spawnGrace[slot]-- // spawn protection: invisible to scavs this tick
+			continue
+		}
+		players = append(players, scav.PlayerPos{
+			Slot: slot, X: p.PosX, Y: p.PosY, Alive: p.Health > 0,
+		})
 	}
-	h.mu.Lock()
 	attacks, shots := h.scavs.Update(players)
 	h.mu.Unlock()
 	for _, a := range attacks {

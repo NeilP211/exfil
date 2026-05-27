@@ -13,3 +13,6 @@ server/harness
 
 # local screenshots
 .verify-shots/
+
+# local agent tooling
+.superpowers/
