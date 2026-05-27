@@ -1,6 +1,7 @@
 package scav
 
 import (
+	"math"
 	"testing"
 
 	"github.com/NeilP211/exfil/server/internal/fixedp"
@@ -18,6 +19,51 @@ func TestScavWandersWhenNoPlayerNear(t *testing.T) {
 	end := fld.Alive()[0]
 	if end.PosX == start.PosX && end.PosY == start.PosY {
 		t.Fatal("a scav with no target should wander, not sit still")
+	}
+}
+
+// Roaming scavs must keep out of the central spawn room so a just-spawned
+// player has breathing room: no random roam target may land in the keep-out.
+func TestWanderTargetsAvoidSpawnCentre(t *testing.T) {
+	fld := NewField([]Spawn{{PosX: f(45), PosY: f(45)}}, 7)
+	s := &fld.scavs[0]
+	for i := 0; i < 500; i++ {
+		x, y := fld.randomRoamPoint(s)
+		dx := int64(x.ToInt() - 100)
+		dy := int64(y.ToInt() - 100)
+		if dx*dx+dy*dy < int64(spawnKeepOut)*int64(spawnKeepOut) {
+			t.Fatalf("roam target (%d,%d) landed inside the spawn keep-out", x.ToInt(), y.ToInt())
+		}
+		hx := int64(x.ToInt() - 45)
+		hy := int64(y.ToInt() - 45)
+		if hx*hx+hy*hy > int64(roamRadius)*int64(roamRadius) {
+			t.Fatalf("roam target (%d,%d) strayed beyond roamRadius of home", x.ToInt(), y.ToInt())
+		}
+	}
+}
+
+// Over a long roam with no players present, the four default corner scavs must
+// never wander into the player's spawn area: each stays well clear of the
+// arena centre (100,100), so a freshly-spawned player is not piled on.
+func TestScavsLeaveSpawnAreaClear(t *testing.T) {
+	corners := []Spawn{
+		{PosX: f(45), PosY: f(45)}, {PosX: f(155), PosY: f(45)},
+		{PosX: f(45), PosY: f(155)}, {PosX: f(155), PosY: f(155)},
+	}
+	fld := NewField(corners, 0x5CA0)
+	minD := math.MaxFloat64
+	for i := 0; i < 3000; i++ {
+		fld.Update(nil)
+		for _, s := range fld.Alive() {
+			dx := float64(s.PosX.ToInt() - 100)
+			dy := float64(s.PosY.ToInt() - 100)
+			if d := math.Hypot(dx, dy); d < minD {
+				minD = d
+			}
+		}
+	}
+	if minD < 25 {
+		t.Fatalf("a roaming scav came within %.0fu of spawn centre; expected breathing room", minD)
 	}
 }
 
@@ -98,6 +144,11 @@ func TestScavHoldsFireThroughWall(t *testing.T) {
 }
 
 func TestScavPathsAroundWall(t *testing.T) {
+	// Exercise the heuristic nav routing specifically, so disable the RL policy
+	// (it strafes and peeks rather than beelining).
+	defer func(prev bool) { useRL = prev }(useRL)
+	useRL = false
+
 	// Scav in the centre room, player in the north room — within aggro range
 	// but behind the y[63,68] grid wall, so the direct line is blocked and the
 	// scav must route through the doorway to close in.

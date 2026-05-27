@@ -71,7 +71,7 @@ class ExfilDuelEnv(gym.Env):
         self.opponent: Policy = opponent or _random_opponent
         self.opponent_pool: list[Policy] | None = None
         self.action_space = spaces.Discrete(N_ACTIONS)
-        # obs dims: own(4) + time(1) + enemy(6) + extract(4) + sensors(8) = 23
+        # obs dims: own(4) + time(1) + enemy(6) + extract(4) + sensors(8) + nav_compass(2) = 25
         self.observation_space = spaces.Box(low=-2.0, high=2.0, shape=(25,), dtype=np.float32)
         self._rng = np.random.default_rng(seed)
         self.world = WorldState()

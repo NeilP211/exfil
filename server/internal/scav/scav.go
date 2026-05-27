@@ -68,6 +68,23 @@ type Scav struct {
 	spawnX   fixedp.Fixed
 	spawnY   fixedp.Fixed
 	respawn  int // ticks remaining until this dead scav revives
+
+	// Cached RL action (recomputed every few ticks; see policy.go).
+	rlMX, rlMY int
+	rlShoot    bool
+	rlDecideIn int
+
+	// RL vision + memory: who this scav is tracking, where it believes they are,
+	// and how long it has gone without line of sight. targetSlot < 0 = none.
+	targetSlot   int
+	knownX       fixedp.Fixed
+	knownY       fixedp.Fixed
+	blind        int
+
+	// Wander roam target, used when no player is detected.
+	wanderX, wanderY fixedp.Fixed
+	wanderTicks      int
+	idleTicks        int // pausing in place ("stop and chill") while roaming
 }
 
 // Field is all the scavs in a match.
@@ -82,7 +99,7 @@ func NewField(spawns []Spawn, seed uint64) *Field {
 	for i, s := range spawns {
 		fld.scavs = append(fld.scavs, Scav{
 			ID: uint32(i + 1), PosX: s.PosX, PosY: s.PosY, Health: ScavMaxHealth,
-			spawnX: s.PosX, spawnY: s.PosY,
+			spawnX: s.PosX, spawnY: s.PosY, targetSlot: -1,
 		})
 	}
 	return fld
@@ -125,6 +142,14 @@ func (fld *Field) Update(players []PlayerPos) ([]Attack, []Shot) {
 		}
 		if s.fireCD > 0 {
 			s.fireCD--
+		}
+
+		// RL-driven scavs use vision + memory targeting and the trained policy.
+		if rlActive() {
+			a, sh := fld.scavRLStep(s, players)
+			attacks = append(attacks, a...)
+			shots = append(shots, sh...)
+			continue
 		}
 
 		target, ok := fld.nearestPlayer(s, players)

@@ -30,9 +30,9 @@ A 1v1 extraction duel on the 3x3-room maze:
   the 18 walls).
 - **Win** by holding an extraction pad for the hold window, or by eliminating
   the opponent. The raid timer ends it as a draw.
-- **Observation** (23-d): own pose/health, extraction progress, nearest-enemy
-  relative position + line-of-sight, vector to the nearest pad, and 8 wall
-  raycast "cover" sensors.
+- **Observation** (25-d): own pose/health, extraction progress, nearest-enemy
+  relative position + line-of-sight, vector to the nearest pad, 8 wall raycast
+  "cover" sensors, and a maze-aware nav compass toward the objective.
 - **Reward:** damage dealt/taken, elimination, extraction, and potential-based
   shaping toward the pad (telescoping, so it guides exploration without
   changing the optimum).
@@ -62,6 +62,24 @@ in); ending training on the **mixed opponent pool** (random + scripted + self,
 sampled per episode) pushed that to 100% by teaching it to use line of sight,
 trade fire, and deny the exit.
 
+## From policy to enemy AI
+
+The trained policy does not stay in a notebook - it **drives the scavs in the
+live game**. `export_policy.py` dumps the actor MLP to a compact JSON
+(`server/internal/scav/policy.json`); the Go server embeds it and runs inference
+natively (three matmuls + argmax, no Python at runtime). A server-side **vision +
+memory** layer makes the scavs fair to fight:
+
+- **acquire only on line of sight** (no wallhack), keep tracking your last-known
+  position for ~5s after you break LoS, then give up after ~7s blind;
+- **corner-anchored roaming** when they have no target, so each scav patrols the
+  room it spawned in and the central spawn area stays clear;
+- a few seconds of **spawn protection** so you never load straight into a crossfire.
+
+```bash
+python -m exfil_rl.export_policy models/ppo_exfil.zip server/internal/scav/policy.json
+```
+
 ## Run it
 
 ```bash
@@ -82,5 +100,6 @@ exfil_rl/
   bots.py       random / scripted / frozen-policy opponents
   train.py      PPO with the self-play opponent curriculum
   evaluate.py   win-rate evaluation vs baselines
+  export_policy.py  dump the trained actor MLP to JSON for the Go game server
 tests/          sim conformance, geometry, env mechanics, bots
 ```

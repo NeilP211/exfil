@@ -8,7 +8,7 @@
 
 ---
 
-## Self-play RL on the real sim
+## Self-play RL on the real sim ![NEW](https://img.shields.io/badge/NEW-the_policy_drives_the_scavs-EE4C2C?style=flat-square)
 
 [`rl/`](rl/) trains reinforcement-learning agents to play Exfil raids on the
 **actual deterministic simulation** the game ships. The Python movement port is
@@ -19,6 +19,16 @@ real maze and physics. A PPO agent trained with a **self-play curriculum**
 combat and extraction-hold play, reaching a **100% win rate vs random (by
 extraction) and vs a scripted aggressor (by elimination)**. See
 [`rl/README.md`](rl/README.md).
+
+**The trained policy is the enemy AI.** It is exported to a small JSON
+(`server/internal/scav/policy.json`) and run **natively in the Go server** (three
+matmuls + argmax, no Python at runtime) to drive the in-game scavs. A
+server-side **vision + memory** layer sits on top of the learned
+navigate-and-shoot behavior: a scav acquires you only on **line of sight** (no
+wallhack), tracks your last-known position for ~5s after you break it, then
+gives up and returns to **patrolling the room it spawned in**. That
+corner-anchored roaming keeps the central spawn clear, and a few seconds of
+spawn protection mean you never load straight into a crossfire.
 
 ## Inspo
 
@@ -61,7 +71,7 @@ This is a distributed-systems / real-time-netcode project dressed up as a game. 
 - **Cross-language determinism** — the simulation is implemented **twice** (Rust *and* Go) against a written contract (`protocol/SIMULATION.md`), and CI replays a shared trace to prove both produce **identical per-tick world hashes**. Fixed-point math, seeded PCG32 RNG, no floats in the sim.
 - **Client-side prediction + reconciliation** — the Rust client (compiled to **WebAssembly**) applies your input immediately, then replays unacknowledged inputs from the server's corrected state.
 - **Lag compensation** — the server keeps a ~1s ring buffer of past world states and rewinds to the shooter's view tick to validate hits (favor-the-shooter), with line-of-sight checks against cover.
-- **Server-side AI** — scavs path around walls (BFS flow field), hold fire without line of sight, and chase down players.
+- **Server-side AI** — the scavs are driven by the **self-play PPO policy** (exported, run natively in Go), with a vision + memory layer that acquires you only on line of sight, tracks your last-known position briefly, then returns to patrolling. They path around walls (BFS) and hold fire without line of sight.
 - **Bandwidth engineering** — delta-compressed snapshots (only what changed) + interest management (you only receive entities you can see/hear).
 - **The headline:** the **peeker's-advantage window is measured**, not hand-waved — and you can move it.
 
