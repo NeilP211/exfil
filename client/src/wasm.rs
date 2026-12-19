@@ -8,6 +8,7 @@ use exfil_sim::fixed::Fixed;
 use exfil_sim::world::{PlayerInput, WorldState};
 
 use crate::interp::InterpBuffer;
+use crate::net::apply_delta;
 use crate::predict::Predictor;
 
 /// One unit in whole-number world coordinates, as the renderer wants them.
@@ -21,6 +22,9 @@ fn to_units(f: Fixed) -> f64 {
 #[wasm_bindgen]
 pub struct GameClient {
     predictor: Predictor,
+    /// The last authoritative world rebuilt from snapshots; each delta is
+    /// applied on top of it (see `apply_delta`).
+    authoritative: WorldState,
     remotes: Vec<InterpBuffer>,
     latest_tick: u32,
 }
@@ -36,7 +40,8 @@ impl GameClient {
             .map(|_| InterpBuffer::new())
             .collect();
         GameClient {
-            predictor: Predictor::new(local_slot, world),
+            predictor: Predictor::new(local_slot, world.clone()),
+            authoritative: world,
             remotes,
             latest_tick: 0,
         }
@@ -55,22 +60,11 @@ impl GameClient {
             Ok(d) => d,
             Err(_) => return false,
         };
-        // Phase 14 reconciles against the changed players in the delta as a
-        // full authoritative view; slots absent from the delta keep their
-        // last-known state in the predicted world.
-        let mut world = self.predictor.predicted_world().clone();
-        world.tick = delta.tick;
-        for p in &delta.changed {
-            let s = p.slot as usize;
-            world.players[s].occupied = true;
-            world.players[s].pos_x = Fixed(p.pos_x);
-            world.players[s].pos_y = Fixed(p.pos_y);
-            world.players[s].health = p.health;
-        }
-        for &slot in &delta.removed {
-            world.players[slot as usize].occupied = false;
-        }
+        // Slots absent from the delta keep their last authoritative state (not
+        // their predicted one, which would replay pending inputs twice).
+        let world = apply_delta(&self.authoritative, &delta);
         self.predictor.reconcile(&world, delta.ack_seq);
+        self.authoritative = world;
         self.latest_tick = delta.tick;
         for p in &delta.changed {
             let s = p.slot as usize;
