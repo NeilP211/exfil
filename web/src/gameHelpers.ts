@@ -13,6 +13,15 @@ export function pixelToWorld(px: number, canvasSize: number): number {
 }
 
 /**
+ * The tick remote players are rendered at: `interpTicks` behind the newest
+ * snapshot (clamped at 0). A shot must report this as its view tick, since the
+ * server rewinds to the view tick to see what the shooter saw.
+ */
+export function renderTickFor(latestTick: number, interpTicks: number): number {
+  return Math.max(0, latestTick - interpTicks);
+}
+
+/**
  * Return the loot item nearest to (localX, localY) that is within
  * `maxDist` world units, or null if none qualifies.
  * LootEntry.posX / posY are raw Q16.16 fixed-point.

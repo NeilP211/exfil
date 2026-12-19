@@ -20,7 +20,7 @@ import { Diagnostics } from "./components/Diagnostics";
 import { NetcodeControls } from "./components/NetcodeControls";
 import { Scoreboard } from "./components/Scoreboard";
 import { Stash } from "./components/Stash";
-import { nearestLoot } from "./gameHelpers";
+import { nearestLoot, renderTickFor } from "./gameHelpers";
 import { WEAPONS, pelletDirs } from "./weapons";
 import { AudioEngine } from "./audio";
 import {
@@ -193,7 +193,7 @@ export function Match({ serverUrl, onExit }: MatchProps) {
     lastFireRef.current = now;
 
     c.sendShoot(
-      gc.latest_tick(),
+      renderTickFor(gc.latest_tick(), interpTicksRef.current), // the tick remotes were drawn at
       Math.round(aimDx * FIXED_ONE),
       Math.round(aimDy * FIXED_ONE),
       weaponRef.current,
@@ -373,7 +373,7 @@ export function Match({ serverUrl, onExit }: MatchProps) {
         if (destroyed) return;
         const gc = gameClientRef.current;
         if (gc) {
-          const renderTick = gc.latest_tick() - interpTicksRef.current;
+          const renderTick = renderTickFor(gc.latest_tick(), interpTicksRef.current);
           const localSlot = localSlotRef.current;
 
           const now = performance.now();

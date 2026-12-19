@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nearestLoot, pixelToWorld } from "./gameHelpers";
+import { nearestLoot, pixelToWorld, renderTickFor } from "./gameHelpers";
 import { FIXED_ONE } from "./connection";
 import { ARENA_UNITS } from "./renderer";
 import type { LootEntry } from "./protocol";
@@ -54,5 +54,15 @@ describe("nearestLoot", () => {
     const items = [makeItem(1, 60, 60), makeItem(2, 51, 50)];
     const result = nearestLoot(items, 50, 50, 3);
     expect(result!.id).toBe(2);
+  });
+});
+
+describe("renderTickFor", () => {
+  it("renders remote players interpTicks behind the newest snapshot", () => {
+    expect(renderTickFor(100, 6)).toBe(94);
+  });
+
+  it("never goes below tick 0 right after the server starts", () => {
+    expect(renderTickFor(3, 6)).toBe(0);
   });
 });
