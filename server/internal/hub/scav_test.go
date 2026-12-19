@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/NeilP211/exfil/server/internal/game"
+	"github.com/NeilP211/exfil/server/internal/protocol"
+	"github.com/NeilP211/exfil/server/internal/scav"
 )
 
 func TestHubTickScavsDamagesAdjacentPlayer(t *testing.T) {
@@ -42,5 +44,25 @@ func TestHubScavListReflectsField(t *testing.T) {
 	h.SeedScavForTest(30, 30)
 	if len(h.ScavList()) != 1 {
 		t.Fatalf("want 1 scav, got %d", len(h.ScavList()))
+	}
+}
+
+// A downed player must not damage scavs: the player-vs-player resolver already
+// ignores dead shooters, and the scav path has to apply the same rule.
+func TestHubDeadPlayerCannotShootScavs(t *testing.T) {
+	shoot := func(health int32) int32 {
+		h := NewHub(game.NewLoop())
+		c, _ := h.Join()
+		h.Loop().SetPosForTest(c.Slot, 100, 100)
+		h.Loop().SetHealthForTest(c.Slot, health)
+		h.SeedScavForTest(110, 100) // lined up along +x with a clear line
+		h.ResolveScavShot(c.Slot, protocol.Shoot{AimX: 65536})
+		return h.ScavList()[0].Health
+	}
+	if shoot(100) >= scav.ScavMaxHealth {
+		t.Fatal("test setup: a live player's lined-up shot should damage the scav")
+	}
+	if got := shoot(0); got != scav.ScavMaxHealth {
+		t.Fatalf("a downed player damaged a scav (scav health %d)", got)
 	}
 }

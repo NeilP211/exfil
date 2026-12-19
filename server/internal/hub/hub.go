@@ -269,6 +269,9 @@ func (h *Hub) ScavList() []scav.Scav {
 func (h *Hub) ResolveScavShot(shooterSlot int, s protocol.Shoot) {
 	w := h.loop.World()
 	sp := w.Players[shooterSlot]
+	if !sp.Occupied || sp.Health <= 0 {
+		return // a downed player cannot shoot (same rule as game.ResolveShot)
+	}
 	st := weapon.Stats(s.Weapon)
 	rng := fixedp.FromInt(st.Range)
 	h.mu.Lock()
