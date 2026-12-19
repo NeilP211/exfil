@@ -28,11 +28,19 @@ func RayHitsCircle(ox, oy, dx, dy, cx, cy, r, maxRange fixedp.Fixed) bool {
 	// Squared distance from the circle centre to the closest point on the ray.
 	// Fixed-point rounding can make t*t marginally exceed oc2 when the ray
 	// passes through the centre; clamp at zero so that reads as a clean hit.
-	oc2 := ocx.Mul(ocx).Add(ocy.Mul(ocy))
-	tSq := t.Mul(t)
+	// The squares are kept in int64: across the 200-unit arena they can exceed
+	// the Q16.16 range (~32767), and a wrapped negative oc2 would read as a hit.
+	oc2 := sq64(ocx) + sq64(ocy)
+	tSq := sq64(t)
 	if tSq >= oc2 {
 		return true
 	}
-	dist2 := oc2.Sub(tSq)
-	return dist2 <= r.Mul(r)
+	dist2 := oc2 - tSq
+	return dist2 <= sq64(r)
+}
+
+// sq64 squares a Q16.16 value like Fixed.Mul, but without truncating the
+// result to 32 bits.
+func sq64(v fixedp.Fixed) int64 {
+	return (int64(v) * int64(v)) >> fixedp.FracBits
 }
