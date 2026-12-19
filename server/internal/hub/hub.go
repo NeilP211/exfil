@@ -151,6 +151,9 @@ func (h *Hub) TryPickup(c *Client, itemID uint32) (loot.ItemType, bool) {
 	defer h.mu.Unlock()
 	w := h.loop.World()
 	p := w.Players[c.Slot]
+	if p.Health <= 0 {
+		return 0, false // a downed player cannot loot
+	}
 	inv := h.inventories[c.Slot]
 	if !inv.HasSpace() {
 		return 0, false

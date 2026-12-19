@@ -94,6 +94,22 @@ func TestHubPickupAddsToInventory(t *testing.T) {
 	}
 }
 
+// A downed player must not loot: movement and shooting already stop at zero
+// health, and the client still sends E/F pickups during the death overlay.
+func TestHubPickupFailsWhenDowned(t *testing.T) {
+	h := NewHub(game.NewLoop())
+	c, _ := h.Join()
+	h.Loop().SetPosForTest(c.Slot, 10, 10)
+	id := h.SeedLootForTest(loot.Ammo, 10, 10)
+	h.Loop().SetHealthForTest(c.Slot, 0)
+	if _, ok := h.TryPickup(c, id); ok {
+		t.Fatal("a downed player must not be able to pick up loot")
+	}
+	if len(h.LootItems()) != 1 {
+		t.Fatal("the item should still be on the ground")
+	}
+}
+
 func TestHubPickupFailsWhenFarAway(t *testing.T) {
 	h := NewHub(game.NewLoop())
 	c, _ := h.Join()
