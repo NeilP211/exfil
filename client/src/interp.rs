@@ -25,8 +25,13 @@ impl InterpBuffer {
         InterpBuffer { samples: Vec::with_capacity(HISTORY) }
     }
 
-    /// Record a position observed at `tick`.
+    /// Record a position observed at `tick`. A tick that is not newer than the
+    /// last sample (a repeated or late snapshot) is ignored, keeping the ticks
+    /// strictly increasing as `lerp` requires.
     pub fn push(&mut self, tick: u32, x: Fixed, y: Fixed) {
+        if self.samples.last().is_some_and(|s| tick <= s.tick) {
+            return;
+        }
         self.samples.push(Sample { tick, x, y });
         if self.samples.len() > HISTORY {
             self.samples.remove(0);
@@ -120,5 +125,20 @@ mod tests {
         buf.push(64, Fixed::from_int(64), Fixed::from_int(0));
         let (x, _) = buf.sample(128);
         assert_eq!(x, Fixed::from_int(128));
+    }
+
+    #[test]
+    fn repeated_or_late_snapshot_ticks_are_ignored() {
+        // The 20Hz snapshot sender is not locked to the 64Hz loop, so two
+        // snapshots can carry the same tick, and the latency slider can deliver
+        // an older one late. Neither may break the strictly increasing history
+        // (lerp divides by the tick span).
+        let mut buf = InterpBuffer::new();
+        buf.push(0, Fixed::from_int(0), Fixed::from_int(0));
+        buf.push(64, Fixed::from_int(64), Fixed::from_int(0));
+        buf.push(64, Fixed::from_int(64), Fixed::from_int(0)); // same tick again
+        assert_eq!(buf.sample(128).0, Fixed::from_int(128));
+        buf.push(32, Fixed::from_int(32), Fixed::from_int(0)); // older, arrived late
+        assert_eq!(buf.sample(128).0, Fixed::from_int(128));
     }
 }
