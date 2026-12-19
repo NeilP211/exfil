@@ -133,6 +133,7 @@ func (fld *Field) Update(players []PlayerPos) ([]Attack, []Shot) {
 					s.PosX, s.PosY = s.spawnX, s.spawnY
 					s.cooldown = 0
 					s.fireCD = 0
+					s.targetSlot = -1 // back at spawn: it has not seen anyone yet
 				}
 			}
 			continue

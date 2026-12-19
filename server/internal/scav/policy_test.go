@@ -81,3 +81,32 @@ func TestObserveShape(t *testing.T) {
 		t.Fatalf("action out of range: %d", a)
 	}
 }
+
+// A scav that dies and respawns must not keep hunting the player it was
+// tracking when it died: it is back at its spawn and has not seen anyone, so
+// carrying the old target over would let it home in through walls.
+func TestRLScavForgetsTargetOnRespawn(t *testing.T) {
+	if rlPolicy == nil {
+		t.Skip("policy not loaded")
+	}
+	fld := NewField([]Spawn{{PosX: f(80), PosY: f(75)}}, 1)
+	// Spot a player across the centre room (clear line of sight).
+	fld.Update([]PlayerPos{{Slot: 0, X: f(120), Y: f(75), Alive: true}})
+	if fld.scavs[0].targetSlot != 0 {
+		t.Skip("test setup expects the scav to spot the player")
+	}
+	if _, killed, _ := fld.ResolveShot(f(120), f(75), f(-1), f(0), f(60), ScavMaxHealth); !killed {
+		t.Fatal("test setup: the shot should kill the scav")
+	}
+	// The player hides behind the y[63,68] wall while the scav respawns.
+	hidden := []PlayerPos{{Slot: 0, X: f(95), Y: f(40), Alive: true}}
+	for i := 0; i < respawnDelay+40; i++ {
+		fld.Update(hidden)
+	}
+	if len(fld.Alive()) != 1 {
+		t.Fatal("test setup: the scav should have respawned")
+	}
+	if fld.scavs[0].targetSlot != -1 {
+		t.Fatal("a respawned scav kept tracking a player it never saw (wallhack)")
+	}
+}
