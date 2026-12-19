@@ -36,10 +36,13 @@ func (l *Loop) ResolveShot(shooter int, s protocol.Shoot) (protocol.Hit, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	sp := past.Players[shooter]
-	if !sp.Occupied || sp.Health <= 0 {
+	if p := past.Players[shooter]; !p.Occupied || p.Health <= 0 {
 		return protocol.Hit{}, false
 	}
+	// Targets are rewound to the view tick, but the shot leaves from where the
+	// shooter is now: the client aims from its predicted position, which the
+	// live position matches once the inputs sent before the shot are applied.
+	sp := l.world.Players[shooter]
 	st := weapon.Stats(s.Weapon)
 	rng := fixedp.FromInt(st.Range)
 

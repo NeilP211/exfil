@@ -120,3 +120,32 @@ func TestLagCompensationUsesRewoundPositions(t *testing.T) {
 		t.Fatal("against the current world the moved target should not be hit")
 	}
 }
+
+// Lag compensation rewinds the targets to the shooter's view tick, but the shot
+// leaves from where the shooter is now: the client aims from its predicted
+// position, which the server's live position matches once it has applied the
+// inputs sent before the shot (the scav resolver also uses the live position).
+func TestShotLeavesFromShootersCurrentPosition(t *testing.T) {
+	loop := NewLoop()
+	loop.AddPlayer(0)
+	loop.AddPlayer(1)
+	loop.SetPosForTest(0, 100, 75)
+	loop.SetPosForTest(1, 120, 77) // stationary target
+	loop.Tick()
+	viewTick := loop.World().Tick
+
+	// The shooter strafes +y for 15 ticks (~2u) before the shot is resolved.
+	for i := 0; i < 15; i++ {
+		loop.SubmitInput(0, uint32(i+1), sim.PlayerInput{MoveY: 1})
+		loop.Tick()
+	}
+	sp := loop.World().Players[0]
+	tp := loop.World().Players[1]
+	if _, ok := loop.ResolveShot(0, protocol.Shoot{
+		ViewTick: viewTick,
+		AimX:     int32(tp.PosX - sp.PosX),
+		AimY:     int32(tp.PosY - sp.PosY),
+	}); !ok {
+		t.Fatal("a shot aimed from the shooter's current position should hit")
+	}
+}
