@@ -122,7 +122,7 @@ Open http://localhost:5173, click **Queue for raid**, and play. (Turn your sound
 
 ```bash
 make build   # build the sim crate + Go server
-make test    # Go (-race) + Rust + cross-language conformance
+make test    # Rust + Go + cross-language conformance (CI also runs Go with -race)
 ```
 
 The verification harness — `cd server && go run ./cmd/harness` — prints the measured snapshot sizes, hit-registration accuracy across ping ranges, and the peeker's-advantage sweep.
