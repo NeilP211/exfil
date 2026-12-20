@@ -205,7 +205,9 @@ func withinShotRange(dx, dy fixedp.Fixed) bool {
 func lineOfSight(ox, oy, tx, ty fixedp.Fixed) bool {
 	dx := tx.Sub(ox)
 	dy := ty.Sub(oy)
-	steps := int(fixedp.Sqrt(dx.Mul(dx).Add(dy.Mul(dy))).ToInt())
+	// The length is taken in int64: squared lengths past ~181 units exceed the
+	// Q16.16 range, and a wrapped value would skip the wall checks entirely.
+	steps := int(math.Sqrt(float64(int64(dx)*int64(dx)+int64(dy)*int64(dy))) / (1 << fixedp.FracBits))
 	for i := 1; i < steps; i++ {
 		frac := fixedp.FromInt(int32(i)).Div(fixedp.FromInt(int32(steps)))
 		if sim.PointInWall(ox.Add(dx.Mul(frac)), oy.Add(dy.Mul(frac))) {

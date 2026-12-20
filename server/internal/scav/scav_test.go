@@ -223,3 +223,13 @@ func TestScavRespawnsAfterDelay(t *testing.T) {
 		t.Fatalf("respawned scav should be at its spawn, got (%d,%d)", alive[0].PosX.ToInt(), alive[0].PosY.ToInt())
 	}
 }
+
+// Squared segment lengths past ~181 units exceed the Q16.16 range, so a long
+// sight line across the arena must still be checked against the walls instead
+// of the length wrapping and reading as a clear line.
+func TestLineOfSightLongSegmentIsBlockedByWalls(t *testing.T) {
+	// (45,45) to (195,195) is ~212 units and crosses the centre room walls.
+	if lineOfSight(f(45), f(45), f(195), f(195)) {
+		t.Fatal("a long sight line through walls must be blocked")
+	}
+}
