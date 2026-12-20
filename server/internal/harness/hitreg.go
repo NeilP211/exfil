@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/NeilP211/exfil/server/internal/fixedp"
+	"github.com/NeilP211/exfil/server/internal/game"
 	"github.com/NeilP211/exfil/server/internal/hit"
 	"github.com/NeilP211/exfil/server/internal/hub"
 	"github.com/NeilP211/exfil/server/internal/protocol"
@@ -59,13 +60,7 @@ func MeasureHitReg(ctx context.Context, url string, h *hub.Hub, ping time.Durati
 			viewTick -= lagTicks
 		}
 
-		// Ground truth from the same lag-compensated geometry.
-		past := h.Loop().RewindTo(viewTick)
-		sp := past.Players[shooter.Slot()]
-		tp := past.Players[target.Slot()]
-		truth := hit.RayHitsCircle(sp.PosX, sp.PosY,
-			fixedp.FromInt(1), fixedp.Fixed(aimY*65536),
-			tp.PosX, tp.PosY, hit.PlayerRadius, fixedp.FromInt(60))
+		truth := groundTruth(h.Loop(), int(shooter.Slot()), int(target.Slot()), viewTick, aimY)
 
 		// Resolve the shot via the authoritative game loop (same path as the
 		// server's wsapi handler, sans the anticheat wrapper).
@@ -85,6 +80,17 @@ func MeasureHitReg(ctx context.Context, url string, h *hub.Hub, ping time.Durati
 		}
 	}
 	return HitRegResult{Shots: shots, Accuracy: float64(agree) / float64(shots)}, nil
+}
+
+// groundTruth reports whether a shot aimed along (1, aimY) should hit the
+// target under the same lag-compensated geometry: the target rewound to the
+// view tick, the shot leaving from the shooter's current position.
+func groundTruth(loop *game.Loop, shooter, target int, viewTick uint32, aimY int32) bool {
+	sp := loop.World().Players[shooter]
+	tp := loop.RewindTo(viewTick).Players[target]
+	return hit.RayHitsCircle(sp.PosX, sp.PosY,
+		fixedp.FromInt(1), fixedp.Fixed(aimY*65536),
+		tp.PosX, tp.PosY, hit.PlayerRadius, fixedp.FromInt(60))
 }
 
 // waitForHit reports whether a new hit arrived for the shooter within timeout.
