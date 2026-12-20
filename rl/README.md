@@ -83,11 +83,11 @@ python -m exfil_rl.export_policy models/ppo_exfil.zip server/internal/scav/polic
 ## Run it
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -e .
+python -m venv .venv && .venv/bin/pip install -e '.[dev]'
 python -m exfil_rl.cli validate-sim                 # bit-exact vs Rust sim
 python -m exfil_rl.cli train --timesteps 500000     # PPO + self-play curriculum
 python -m exfil_rl.cli eval --model models/ppo_exfil.zip --episodes 300
-python -m pytest                                    # 20 tests
+python -m pytest                                    # 24 tests
 ```
 
 ## Layout
