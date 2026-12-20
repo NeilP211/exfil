@@ -8,7 +8,7 @@ use exfil_sim::fixed::Fixed;
 use exfil_sim::world::{PlayerInput, WorldState};
 
 use crate::interp::InterpBuffer;
-use crate::net::apply_delta;
+use crate::net::{apply_delta, push_remote_samples};
 use crate::predict::Predictor;
 
 /// One unit in whole-number world coordinates, as the renderer wants them.
@@ -64,14 +64,9 @@ impl GameClient {
         // their predicted one, which would replay pending inputs twice).
         let world = apply_delta(&self.authoritative, &delta);
         self.predictor.reconcile(&world, delta.ack_seq);
+        push_remote_samples(&world, delta.tick, self.predictor.local_slot(), &mut self.remotes);
         self.authoritative = world;
         self.latest_tick = delta.tick;
-        for p in &delta.changed {
-            let s = p.slot as usize;
-            if s != self.predictor.local_slot() {
-                self.remotes[s].push(delta.tick, Fixed(p.pos_x), Fixed(p.pos_y));
-            }
-        }
         true
     }
 

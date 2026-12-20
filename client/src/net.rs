@@ -4,6 +4,8 @@ use exfil_protocol::{DeltaSnapshot, Snapshot};
 use exfil_sim::fixed::Fixed;
 use exfil_sim::world::WorldState;
 
+use crate::interp::InterpBuffer;
+
 /// Rebuild a full `WorldState` from a (full) wire snapshot. Slots not listed
 /// in the snapshot are left unoccupied.
 pub fn world_from_snapshot(snap: &Snapshot) -> WorldState {
@@ -39,6 +41,23 @@ pub fn apply_delta(base: &WorldState, delta: &DeltaSnapshot) -> WorldState {
         w.players[slot as usize].occupied = false;
     }
     w
+}
+
+/// Push every occupied remote player's authoritative position at `tick` into
+/// its interpolation buffer. Deltas omit players who did not change, so feeding
+/// only the changed ones would leave a remote that stopped with no new samples,
+/// and the buffer would extrapolate its last velocity forever.
+pub fn push_remote_samples(
+    world: &WorldState,
+    tick: u32,
+    local_slot: usize,
+    remotes: &mut [InterpBuffer],
+) {
+    for (s, p) in world.players.iter().enumerate() {
+        if s != local_slot && p.occupied {
+            remotes[s].push(tick, p.pos_x, p.pos_y);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -110,5 +129,33 @@ mod tests {
         assert_eq!(w.players[0].pos_x, base.players[0].pos_x); // unchanged: kept
         assert_eq!((w.players[1].pos_x, w.players[1].health), (Fixed(7), 40));
         assert!(!w.players[2].occupied);
+    }
+
+    #[test]
+    fn remote_that_stops_moving_is_drawn_where_it_stopped() {
+        use exfil_protocol::DeltaSnapshot;
+
+        // Remote slot 1 walks right for two snapshots, then stops at x=51. The
+        // following deltas omit it (unchanged), yet it must not keep sliding.
+        let mut world = WorldState::new();
+        world.spawn(0);
+        let mut remotes: Vec<InterpBuffer> = (0..exfil_sim::world::MAX_PLAYERS)
+            .map(|_| InterpBuffer::new())
+            .collect();
+        let frames = [
+            (10, vec![SnapPlayer { slot: 1, pos_x: 41 << 16, pos_y: 0, health: 100 }]),
+            (20, vec![SnapPlayer { slot: 1, pos_x: 51 << 16, pos_y: 0, health: 100 }]),
+            (30, vec![]),
+            (40, vec![]),
+            (50, vec![]),
+        ];
+        for (tick, changed) in frames {
+            let delta = DeltaSnapshot { tick, ack_seq: 0, baseline_tick: 0, changed, removed: vec![] };
+            world = apply_delta(&world, &delta);
+            push_remote_samples(&world, tick, 0, &mut remotes);
+        }
+        for render_tick in [30, 44, 50, 60] {
+            assert_eq!(remotes[1].sample(render_tick).0, Fixed::from_int(51), "tick {render_tick}");
+        }
     }
 }
